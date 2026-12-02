@@ -21,7 +21,7 @@ sfg_utils__add_library("${PROJECT_NAME}"
   "src/lazy_composable_node_loader.cpp"
   DEPENDENCIES
   PUBLIC
-  ${composition_interfaces_TARGETS}
+  composition_interfaces::composition_interfaces
   rclcpp::rclcpp
   EXPORT_DEPENDENCIES
   composition_interfaces

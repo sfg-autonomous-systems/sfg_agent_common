@@ -34,7 +34,7 @@ sfg_utils__add_component("camera" "${PROJECT_NAME}::Camera"
   depthai_bridge::depthai_bridge
   image_transport::image_transport
   rclcpp::rclcpp
-  ${sensor_msgs_TARGETS}
+  sensor_msgs::sensor_msgs
   PRIVATE
   rclcpp_components::component
   sfg_utils::sfg_utils

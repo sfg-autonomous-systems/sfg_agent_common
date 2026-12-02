@@ -41,10 +41,10 @@ sfg_utils__add_library("${target_name}"
   DEPENDENCIES
   PUBLIC
   Eigen3::Eigen
-  ${geometry_msgs_TARGETS}
-  ${nav_msgs_TARGETS}
+  geometry_msgs::geometry_msgs
+  nav_msgs::nav_msgs
   rclcpp::rclcpp
-  ${sfg_hardware_interface_msgs_TARGETS}
+  sfg_hardware_interface_msgs::sfg_hardware_interface_msgs
   tf2_ros::tf2_ros
   PRIVATE
   sfg_utils::sfg_utils
@@ -63,7 +63,7 @@ sfg_utils__add_component("vicon_localizer" "${PROJECT_NAME}::ViconLocalizer"
   "src/vicon_localizer.cpp"
   DEPENDENCIES
   PRIVATE
-  ${geometry_msgs_TARGETS}
+  geometry_msgs::geometry_msgs
   rclcpp_components::component
   sfg_utils::sfg_utils
   tf2_geometry_msgs::tf2_geometry_msgs
@@ -89,7 +89,7 @@ sfg_utils__add_component("wifi_link_status_publisher" "${PROJECT_NAME}::WifiLink
   sfg_utils::sfg_utils
   PUBLIC
   rclcpp::rclcpp
-  ${sfg_hardware_interface_msgs_TARGETS}
+  sfg_hardware_interface_msgs::sfg_hardware_interface_msgs
   EXPORT_DEPENDENCIES
   rclcpp
   sfg_hardware_interface_msgs

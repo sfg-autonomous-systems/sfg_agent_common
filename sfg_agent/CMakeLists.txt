@@ -32,7 +32,7 @@ sfg_utils__add_component("agent_status_provider" "${PROJECT_NAME}::AgentStatusPr
   yaml-cpp
   PUBLIC
   rclcpp::rclcpp
-  ${sfg_agent_msgs_TARGETS}
+  sfg_agent_msgs::sfg_agent_msgs
   EXPORT_DEPENDENCIES
   rclcpp
   sfg_agent_msgs
@@ -45,7 +45,7 @@ sfg_utils__add_component("agent_discoverer" "${PROJECT_NAME}::AgentDiscoverer"
   DEPENDENCIES
   PUBLIC
   rclcpp::rclcpp
-  ${sfg_agent_msgs_TARGETS}
+  sfg_agent_msgs::sfg_agent_msgs
   PRIVATE
   rclcpp_components::component
   sfg_utils::sfg_utils
@@ -63,7 +63,7 @@ sfg_utils__add_component("agent_decoder" "${PROJECT_NAME}::AgentDecoder"
   magic_enum::magic_enum
   rclcpp_components::component
   PUBLIC
-  ${sfg_agent_msgs_TARGETS}
+  sfg_agent_msgs::sfg_agent_msgs
   sfg_composition::sfg_composition
   sfg_utils::sfg_utils
   EXPORT_DEPENDENCIES
