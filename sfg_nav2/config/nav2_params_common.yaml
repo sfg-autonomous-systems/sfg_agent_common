@@ -1,13 +1,3 @@
-# =============================================================================
-# nav2_common.yaml
-# Roboterunabhängige Nav2-Basis: Plugins, Algorithmus-Parameter, Critic-Gewichte.
-# Enthält KEINE Frames, Topics, Footprints, Geschwindigkeits-/Beschleunigungs-
-# limits oder Sensor-Konfigurationen -> diese stehen im robotertypischen File.
-#
-# Verwendung (spätere Dateien überschreiben frühere Parameter):
-#   parameters: [nav2_common.yaml, nav2_tb4.yaml]
-# =============================================================================
-
 bt_navigator:
   ros__parameters:
     global_frame: map
@@ -250,3 +240,16 @@ coverage_server:
     default_swath_angle_type: "BRUTE_FORCE"
     default_swath_type: "LENGTH"
     default_turn_point_distance: 0.1
+
+lifecycle_manager_navigation:
+  ros__parameters:
+    node_names:
+      - behavior_server
+      - bt_navigator
+      - collision_monitor
+      - controller_server
+      - coverage_server
+      - planner_server
+      - smoother_server
+      - velocity_smoother
+      - waypoint_follower
