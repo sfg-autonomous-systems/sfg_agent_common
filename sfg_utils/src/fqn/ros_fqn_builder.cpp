@@ -1,5 +1,8 @@
 #include "sfg_utils/fqn/ros_fqn_builder.hpp"
 
+#if __has_include(<magic_enum/magic_enum_bitwise.hpp>)
+#include <magic_enum/magic_enum_bitwise.hpp>
+#endif
 #include <magic_enum/magic_enum_flags.hpp>
 #include <rmw/validate_full_topic_name.h>
 #include <stdexcept>
