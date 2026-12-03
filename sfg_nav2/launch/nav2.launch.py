@@ -22,18 +22,6 @@ def generate_launch_description() -> launch.LaunchDescription:
         ]
     )
 
-    lifecycle_nodes = [
-        "controller_server",
-        "smoother_server",
-        "planner_server",
-        "behavior_server",
-        "bt_navigator",
-        "waypoint_follower",
-        "velocity_smoother",
-        "collision_monitor",
-        "coverage_server",
-    ]
-
     common_params = ParameterFile(
         RewrittenYaml(
             source_file=common_params_file,
@@ -233,13 +221,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         package="nav2_lifecycle_manager",
         plugin="nav2_lifecycle_manager::LifecycleManager",
         name="lifecycle_manager_navigation",
-        parameters=[
-            {
-                "node_names": lifecycle_nodes,
-                "autostart": LaunchConfiguration("autostart"),
-                "use_sim_time": LaunchConfiguration("use_sim_time"),
-            }
-        ],
+        parameters=[common_params, configured_params],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
 
@@ -265,16 +247,16 @@ def generate_launch_description() -> launch.LaunchDescription:
                     LaunchConfiguration("log_level"),
                 ],
                 composable_node_descriptions=[
-                    lifecycle_manager_node,
-                    controller_node,
-                    smoother_server_node,
-                    planner_node,
                     behavior_server_node,
                     bt_navigator_node,
-                    waypoint_follower_node,
-                    velocity_smoother_node,
                     collision_monitor_node,
+                    controller_node,
                     coverage_server_node,
+                    lifecycle_manager_node,
+                    planner_node,
+                    smoother_server_node,
+                    velocity_smoother_node,
+                    waypoint_follower_node,
                 ],
             ),
         ]
