@@ -9,7 +9,7 @@
 
     <link name="${name}">
       <visual>
-        <origin xyz="0 0 0" rpy="${0.5 * pi} 0 ${0.5 * pi}" />
+        <origin xyz="0 0 0" rpy="${0.5 * pi} 0 0" />
         <geometry>
           <mesh
             filename="package://sfg_peripherals_description/mesh/luxonis_oakd_pro.glb" />
@@ -17,19 +17,11 @@
       </visual>
     </link>
 
-    <joint name="${name}_base_frame_joint" type="fixed">
-      <parent link="${name}" />
-      <child link="${name}_base_frame" />
-      <origin rpy="0 ${-0.5 * pi} 0" xyz="0 0.00476 0.02273" />
-    </joint>
-
-    <link name="${name}_base_frame" />
-
     <!-- color -->
     <joint name="${name}_color_frame_joint" type="fixed">
-      <parent link="${name}_base_frame" />
+      <parent link="${name}" />
       <child link="${name}_color_frame" />
-      <origin rpy="0 0 0" xyz="0 0 0" />
+      <origin xyz="0 0.00476 0.02273" rpy="${-0.5 * pi} ${-0.5 * pi} 0" />
     </joint>
 
     <link name="${name}_color_frame" />
@@ -37,43 +29,9 @@
     <joint name="${name}_color_optical_frame_joint" type="fixed">
       <parent link="${name}_color_frame" />
       <child link="${name}_color_optical_frame" />
-      <origin rpy="${-0.5 * pi} 0 ${-0.5 * pi}" xyz="0 0 0" />
+      <origin xyz="0 0 0" rpy="${-0.5 * pi} 0 ${-0.5 * pi}" />
     </joint>
 
     <link name="${name}_color_optical_frame" />
-
-    <!-- mono left -->
-    <joint name="${name}_mono_left_frame_joint" type="fixed">
-      <parent link="${name}_base_frame" />
-      <child link="${name}_mono_left_frame" />
-      <origin rpy="0 0 0" xyz="0 0.0375 0" />
-    </joint>
-
-    <link name="${name}_mono_left_frame" />
-
-    <joint name="${name}_mono_left_optical_frame_joint" type="fixed">
-      <parent link="${name}_mono_left_frame" />
-      <child link="${name}_mono_left_optical_frame" />
-      <origin rpy="${-0.5 * pi} 0 ${-0.5 * pi}" xyz="0 0 0" />
-    </joint>
-
-    <link name="${name}_mono_left_optical_frame" />
-
-    <!-- mono right -->
-    <joint name="${name}_mono_right_frame_joint" type="fixed">
-      <parent link="${name}_base_frame" />
-      <child link="${name}_mono_right_frame" />
-      <origin rpy="0 0 0" xyz="0 -0.0375 0" />
-    </joint>
-
-    <link name="${name}_mono_right_frame" />
-
-    <joint name="${name}_mono_right_optical_frame_joint" type="fixed">
-      <parent link="${name}_mono_right_frame" />
-      <child link="${name}_mono_right_optical_frame" />
-      <origin rpy="${-0.5 * pi} 0 ${-0.5 * pi}" xyz="0 0 0" />
-    </joint>
-
-    <link name="${name}_mono_right_optical_frame" />
   </xacro:macro>
 </robot>
