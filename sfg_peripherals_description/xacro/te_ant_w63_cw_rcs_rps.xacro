@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="te_ant_w63_cw_rcs_rps" params="name parent *origin">
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}" />
+      <child link="${name}" />
+      <xacro:insert_block name="origin" />
+    </joint>
+
+    <link name="${name}">
+      <visual>
+        <origin xyz="0 0 0" rpy="${0.5 * pi} 0 0" />
+        <geometry>
+          <mesh filename="package://sfg_peripherals_description/mesh/te_ant_w63_cw_rcs_rps.glb" />
+        </geometry>
+      </visual>
+    </link>
+
+    <joint name="${name}_signal_frame_joint" type="fixed">
+      <parent link="${name}" />
+      <child link="${name}_signal_frame" />
+      <origin xyz="0 0.0275 0.0132" rpy="${-0.5 * pi} 0 0" />
+    </joint>
+
+    <link name="${name}_signal_frame" />
+  </xacro:macro>
+</robot>
