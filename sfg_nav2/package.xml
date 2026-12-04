@@ -9,8 +9,6 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <!-- <depend>opennav_coverage_msgs</depend> -->
-
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>nav2_behaviors</exec_depend>
@@ -26,11 +24,8 @@
   <exec_depend>nav2_smoother</exec_depend>
   <exec_depend>nav2_velocity_smoother</exec_depend>
   <exec_depend>nav2_waypoint_follower</exec_depend>
-  <!-- <exec_depend>opennav_coverage</exec_depend> -->
   <exec_depend>python3-rospkg</exec_depend>
-  <exec_depend>rclcpp</exec_depend>
-  <exec_depend>rclcpp_action</exec_depend>
-  <exec_depend>rclcpp_components</exec_depend>
+  <exec_depend>rospkg</exec_depend>
   <exec_depend>sfg_utils</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>
