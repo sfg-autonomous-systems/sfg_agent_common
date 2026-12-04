@@ -14,17 +14,15 @@ global_namespace = RosFqnBuilder().scope(Scope.Global).agent()
 
 
 def generate_launch_description() -> launch.LaunchDescription:
-    common_params_file = PathJoinSubstitution(
-        [
-            FindPackageShare(package_name),
-            "config",
-            "nav2_params_common.yaml",
-        ]
-    )
-
     common_params = ParameterFile(
         RewrittenYaml(
-            source_file=common_params_file,
+            source_file=PathJoinSubstitution(
+                [
+                    FindPackageShare(package_name),
+                    "config",
+                    "nav2_params_common.yaml",
+                ]
+            ),
             root_key=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
             param_rewrites={},
             convert_types=True,
@@ -33,36 +31,7 @@ def generate_launch_description() -> launch.LaunchDescription:
     )
 
     configured_params = ParameterFile(
-        RewrittenYaml(
-            source_file=LaunchConfiguration("params_file"),
-            root_key=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
-            param_rewrites={
-                "autostart": LaunchConfiguration("autostart"),
-                "collision_monitor.ros__parameters.pointcloud.topic": global_namespace.component(
-                    Component.Lidar, "back"
-                )
-                .resource(Resource.PointCloud)
-                .build(),
-                "local_costmap.local_costmap.ros__parameters.global_frame": local_namespace.resource(
-                    Resource.Custom, "odom"
-                ).build(RosFqnSegment.Agent, RosFqnSegment.Resource),
-                "global_costmap.global_costmap.ros__parameters.obstacle_layer.lidar.topic": global_namespace.component(
-                    Component.Lidar, "back"
-                )
-                .resource(Resource.PointCloud)
-                .build(),
-                "local_costmap.local_costmap.ros__parameters.obstacle_layer.lidar.topic": global_namespace.component(
-                    Component.Lidar, "back"
-                )
-                .resource(Resource.PointCloud)
-                .build(),
-                "robot_base_frame": local_namespace.resource(
-                    Resource.Custom, "base_link"
-                ).build(RosFqnSegment.Agent, RosFqnSegment.Resource),
-                "use_sim_time": LaunchConfiguration("use_sim_time"),
-            },
-            convert_types=True,
-        ),
+        LaunchConfiguration("param_file"),
         allow_substs=True,
     )
 
@@ -150,18 +119,6 @@ def generate_launch_description() -> launch.LaunchDescription:
         ],
     )
 
-    coverage_server_node = ComposableNode(
-        package="opennav_coverage",
-        plugin="opennav_coverage::CoverageServer",
-        name="coverage_server",
-        parameters=[
-            common_params,
-            configured_params,
-        ],
-        remappings=[],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
-    )
-
     planner_node = ComposableNode(
         package="nav2_planner",
         plugin="nav2_planner::PlannerServer",
@@ -227,11 +184,9 @@ def generate_launch_description() -> launch.LaunchDescription:
 
     return launch.LaunchDescription(
         [
-            DeclareLaunchArgument("autostart", default_value="true"),
             DeclareLaunchArgument("log_level", default_value="info"),
-            DeclareLaunchArgument("params_file"),
+            DeclareLaunchArgument("param_file"),
             DeclareLaunchArgument("use_respawn", default_value="false"),
-            DeclareLaunchArgument("use_sim_time", default_value="false"),
             ComposableNodeContainer(
                 package="rclcpp_components",
                 executable="component_container_mt",
@@ -251,12 +206,11 @@ def generate_launch_description() -> launch.LaunchDescription:
                     bt_navigator_node,
                     collision_monitor_node,
                     controller_node,
-                    coverage_server_node,
-                    lifecycle_manager_node,
                     planner_node,
                     smoother_server_node,
                     velocity_smoother_node,
                     waypoint_follower_node,
+                    lifecycle_manager_node,
                 ],
             ),
         ]
