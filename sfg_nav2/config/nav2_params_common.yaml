@@ -232,7 +232,6 @@ lifecycle_manager_navigation:
       - bt_navigator
       - collision_monitor
       - controller_server
-      - coverage_server
       - planner_server
       - smoother_server
       - velocity_smoother
