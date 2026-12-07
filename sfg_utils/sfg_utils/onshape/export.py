@@ -15,13 +15,17 @@ import requests
 ONSHAPE_API = "https://cad.Onshape.com/api"
 
 
+class OnshapeExportError(Exception):
+    """Custom exception for Onshape export errors."""
+
+
 def get_onshape_auth() -> tuple[str, str]:
     """Retrieve Onshape API credentials from environment variables."""
     access_key = os.environ.get("ONSHAPE_API_KEY")
     secret_key = os.environ.get("ONSHAPE_API_SECRET")
 
     if not access_key or not secret_key:
-        raise EnvironmentError(
+        raise OSError(
             "Please set ONSHAPE_API_KEY and ONSHAPE_API_SECRET environment variables."
         )
 
@@ -175,12 +179,14 @@ def export_from_onshape(
             external_data_ids = poll_result.json().get("resultExternalDataIds", [])
 
             if not external_data_ids:
-                raise Exception("Translation completed but returned no data IDs.")
+                raise OnshapeExportError(
+                    "Translation completed but returned no data IDs."
+                )
 
             result_id = external_data_ids[0]
             break
         elif state == "FAILED":
-            raise Exception(f"Onshape translation failed: {poll_result.text}")
+            raise OnshapeExportError(f"Onshape translation failed: {poll_result.text}")
 
         print("Waiting for Onshape to process...")
         time.sleep(5)
@@ -191,8 +197,7 @@ def export_from_onshape(
     download_result.raise_for_status()
 
     with open(download_path, "wb") as file:
-        for chunk in download_result.iter_content(chunk_size=8192):
-            file.write(chunk)
+        file.writelines(download_result.iter_content(chunk_size=8192))
 
     print(f"Downloaded to '{download_path}'.")
 
@@ -221,7 +226,7 @@ def optimize_mesh(
         cmd.extend(["-si", str(simplify_ratio)])
 
     try:
-        subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        subprocess.run(cmd, check=True, capture_output=True)
         print("Optimization complete!")
     except subprocess.CalledProcessError as error:
         print(f"gltfpack failed:\n{error.stderr.decode()}", file=sys.stderr)
