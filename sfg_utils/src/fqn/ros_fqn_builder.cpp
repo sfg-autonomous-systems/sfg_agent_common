@@ -5,6 +5,7 @@
 #endif
 #include <magic_enum/magic_enum_flags.hpp>
 #include <rmw/validate_full_topic_name.h>
+#include <sstream>
 #include <stdexcept>
 
 #include "sfg_utils/agent_utils.hpp"
