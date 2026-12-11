@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sfg_utils::cpp_utils
@@ -15,6 +16,8 @@ namespace sfg_utils::cpp_utils
 
     std::string escape_regex(const std::string &regex);
     std::vector<std::string> split_string(const std::string &str, std::string_view delimiter);
+    std::string camel_case_to_snake_case(std::string_view str);
+    std::string to_lower(std::string str);
 }
 
 #include "sfg_utils/cpp_utils.tpp"

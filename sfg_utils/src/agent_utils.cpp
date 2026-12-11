@@ -1,11 +1,14 @@
 #include "sfg_utils/agent_utils.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <limits.h>
 #include <regex>
 #include <stdexcept>
 #include <unistd.h>
+
+#include "sfg_utils/cpp_utils.hpp"
 
 namespace sfg_utils::agent_utils
 {
@@ -30,17 +33,10 @@ namespace sfg_utils::agent_utils
 
     std::string sanitize_agent_name(const std::string &name)
     {
-        auto sanitized_agent_name = name;
-
-        // Convert to lowercase.
-        std::transform(sanitized_agent_name.begin(), sanitized_agent_name.end(), sanitized_agent_name.begin(),
-                       [](char c)
-                       { return std::tolower(c); });
-
+        auto sanitized_agent_name = cpp_utils::to_lower(name);
         // Ensure remaining characters are alphanumeric or underscores.
-        std::transform(sanitized_agent_name.begin(), sanitized_agent_name.end(), sanitized_agent_name.begin(),
-                       [](char c)
-                       { return std::isalnum(c) ? c : '_'; });
+        std::transform(sanitized_agent_name.begin(), sanitized_agent_name.end(), sanitized_agent_name.begin(), [](char character)
+                       { return std::isalnum(character) ? character : '_'; });
 
         // Ensure agent name does not contain consequtive underscores.
         sanitized_agent_name = std::regex_replace(sanitized_agent_name, std::regex("_+"), "_");
