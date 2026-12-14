@@ -67,7 +67,15 @@ def generate_launch_description() -> launch.LaunchDescription:
         name="controller_server",
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
         parameters=[common_params, configured_params],
-        remappings=[("cmd_vel", "cmd_vel_nav")],
+        remappings=[
+            ("cmd_vel", "cmd_vel_nav"),
+            # Components ignore the container's global args, so the action
+            # server needs its own remap (the BT client gets the global one).
+            (
+                "follow_path",
+                global_namespace.resource(Resource.Custom, "follow_path").build(),
+            ),
+        ],
     )
 
     planner_node = ComposableNode(
