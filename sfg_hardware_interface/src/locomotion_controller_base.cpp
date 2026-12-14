@@ -36,7 +36,9 @@ namespace sfg_hardware_interface
             descriptor.set__read_only(true);
             descriptor.set__description(
                 "Signed " + kind + " velocity limits along each axis (order: x, y, z) in [" + unit + "]. Each axis has the following values: " +
-                "[max negative speed, min negative speed, negative dead band edge, positive dead band edge, min positive speed, max positive speed].");
+                "[max negative speed, min negative speed, negative dead band edge, positive dead band edge, min positive speed, max positive speed]. " +
+                "Commands are clamped to the max speeds and values inside the dead band become 0. The min speeds are not applied here: "
+                "Robot-specific controllers raise small commands themselves, because the right way to do that depends on the robot.");
             descriptor.set__additional_constraints(
                 std::to_string(LimitsMatrix::ColsAtCompileTime) + " values per axis, ordered: v0 <= v1 <= v2 <= 0 <= v3 <= v4 <= v5.");
 
@@ -284,7 +286,7 @@ namespace sfg_hardware_interface
         // 1. Clamp each axis to its max negative/positive speed.
         clamped_velocity = clamped_velocity.max(limits.array().col(0)).min(limits.array().col(5));
 
-        // 2. Limit the total speed before applying the mins, so it can't push them below min again.
+        // 2. Limit the total speed to the largest configured max speed.
         const float max_speed = limits.array().abs().maxCoeff();
         const float speed = clamped_velocity.matrix().norm();
 
@@ -295,10 +297,6 @@ namespace sfg_hardware_interface
 
         // 3. Set velocities within the dead band to zero.
         clamped_velocity = (clamped_velocity >= limits.array().col(2) && clamped_velocity <= limits.array().col(3)).select(0.0f, clamped_velocity);
-
-        // 4. Raise small non-zero values to the minimum speed per direction.
-        clamped_velocity = (clamped_velocity > limits.array().col(1) && clamped_velocity < limits.array().col(2)).select(limits.array().col(1), clamped_velocity);
-        clamped_velocity = (clamped_velocity > limits.array().col(3) && clamped_velocity < limits.array().col(4)).select(limits.array().col(4), clamped_velocity);
 
         geometry_msgs::msg::Vector3 result;
         result.x = clamped_velocity.x();
