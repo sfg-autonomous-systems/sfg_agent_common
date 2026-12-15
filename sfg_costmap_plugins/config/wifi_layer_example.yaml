@@ -1,0 +1,17 @@
+# Example: add the Wi-Fi layer to a robot's Nav2 global costmap (e.g. in the sfg_go2 Nav2 parameters).
+# Keep it as the LAST plugin, so it sees the final obstacle and inflation costs and only adds on top.
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      plugins: ["obstacle_layer", "inflation_layer", "wifi_layer"]
+      wifi_layer:
+        plugin: "sfg_costmap_plugins::WifiLayer"
+        enabled: true
+        # nav_msgs/OccupancyGrid in the costmap's global frame. Values: 0..100 = normalized penalty, -1 = unknown.
+        # Published by sfg_heatmap. Absolute, because a relative name is resolved in the namespace of the costmap.
+        map_topic: "/global/wifi_penalty"
+        map_subscribe_transient_local: true
+        # Influence of connectivity on planning. 0 = purely geometric planning. Can be changed at runtime.
+        weight: 0.5
+        # Penalty in [0, 1] for unknown cells and for cells outside the penalty grid.
+        unknown_penalty: 1.0

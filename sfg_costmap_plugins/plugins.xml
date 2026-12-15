@@ -1,0 +1,5 @@
+<library path="sfg_costmap_plugins">
+  <class type="sfg_costmap_plugins::WifiLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>Adds a Wi-Fi connectivity penalty from a nav_msgs/OccupancyGrid on top of the existing costs, without ever overriding obstacles.</description>
+  </class>
+</library>
