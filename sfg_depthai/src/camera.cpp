@@ -39,13 +39,13 @@ namespace sfg_depthai
 
         // Set up interfaces.
         m_color_stream.m_publisher = image_transport::create_camera_publisher(
-            this,
+            *this,
             RosFqnBuilder().stream(Stream::Color).resource(Resource::ImageRaw).build(RosFqnSegment::Stream, RosFqnSegment::Resource),
-            rmw_qos_profile_sensor_data);
+            rclcpp::SensorDataQoS());
         m_depth_stream.m_publisher = image_transport::create_camera_publisher(
-            this,
+            *this,
             RosFqnBuilder().stream(Stream::Depth).resource(Resource::ImageRaw).build(RosFqnSegment::Stream, RosFqnSegment::Resource),
-            rmw_qos_profile_sensor_data);
+            rclcpp::SensorDataQoS());
 
         setup_pipeline();
         start_pipeline();
