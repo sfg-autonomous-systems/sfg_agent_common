@@ -28,7 +28,7 @@ namespace sfg_image_transport
         // Create publisher.
         std::string lookup_name = image_transport::PublisherPlugin::getLookupName(m_out_transport);
         m_publisher_plugin = m_publisher_plugin_loader->createSharedInstance(lookup_name);
-        m_publisher_plugin->advertise(this, out_topic, rmw_qos_profile_sensor_data);
+        m_publisher_plugin->advertise(*this, out_topic, rclcpp::SensorDataQoS());
         auto weak_publisher_plugin = std::weak_ptr<image_transport::PublisherPlugin>(m_publisher_plugin);
 
         // ToDo: We should only subscribe to the input topic if there is a subscriber on the output topic.
@@ -36,7 +36,7 @@ namespace sfg_image_transport
         lookup_name = image_transport::SubscriberPlugin::getLookupName(m_in_transport);
         m_subscriber_plugin = m_subscriber_plugin_loader->createSharedInstance(lookup_name);
         m_subscriber_plugin->subscribe(
-            this,
+            *this,
             in_topic,
             [weak_publisher_plugin](const sensor_msgs::msg::Image::ConstSharedPtr &msg)
             {
@@ -45,7 +45,7 @@ namespace sfg_image_transport
                     publisher_plugin->publishPtr(msg);
                 }
             },
-            rmw_qos_profile_sensor_data);
+            rclcpp::SensorDataQoS());
 
         in_topic = m_subscriber_plugin->getTopic();
         out_topic = m_publisher_plugin->getTopic();
