@@ -18,7 +18,7 @@ macro(sfg_utils__add_internal TARGET_NAME)
         add_library("${target_name}" SHARED "${ARG_SOURCES}")
     endif()
 
-    target_compile_features("${target_name}" PUBLIC c_std_99 cxx_std_17)
+    target_compile_features("${target_name}" PUBLIC c_std_99 cxx_std_20)
 
     if(ARG_EXECUTABLE)
         target_include_directories("${target_name}" PUBLIC
