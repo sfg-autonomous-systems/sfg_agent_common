@@ -34,7 +34,7 @@ namespace sfg_hardware_interface
         std::map<std::string, std::function<void()>> m_action_map;
 
     private:
-        using LimitsMatrix = Eigen::Matrix<float, 3, 6>;
+        using LimitsMatrix = Eigen::Matrix<float, 3, 4>;
 
         class UnsupportedActionException : public std::exception
         {

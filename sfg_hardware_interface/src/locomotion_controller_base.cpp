@@ -36,21 +36,18 @@ namespace sfg_hardware_interface
             descriptor.set__read_only(true);
             descriptor.set__description(
                 "Signed " + kind + " velocity limits along each axis (order: x, y, z) in [" + unit + "]. Each axis has the following values: " +
-                "[max negative speed, min negative speed, negative dead band edge, positive dead band edge, min positive speed, max positive speed]. " +
-                "Commands are clamped to the max speeds and values inside the dead band become 0. The min speeds are not applied here: "
-                "Robot-specific controllers raise small commands themselves, because the right way to do that depends on the robot.");
+                "[max negative speed, negative dead band edge, positive dead band edge, max positive speed]. " +
+                "Commands are clamped to the max speeds and values inside the dead band become 0.");
             descriptor.set__additional_constraints(
-                std::to_string(LimitsMatrix::ColsAtCompileTime) + " values per axis, ordered: v0 <= v1 <= v2 <= 0 <= v3 <= v4 <= v5.");
+                std::to_string(LimitsMatrix::ColsAtCompileTime) + " values per axis, ordered: v0 <= v1 <= 0 <= v2 <= v3.");
 
             auto raw_limits = declare_parameter(parameter_name, default_values, descriptor);
-
             if (raw_limits.size() != static_cast<size_t>(LimitsMatrix::SizeAtCompileTime))
             {
                 throw std::runtime_error("The parameter '" + parameter_name + "' must contain exactly " + std::to_string(LimitsMatrix::SizeAtCompileTime) + " values.");
             }
 
             const auto parsed_limits = Eigen::Matrix<double, LimitsMatrix::ColsAtCompileTime, LimitsMatrix::RowsAtCompileTime>(raw_limits.data()).transpose().eval();
-
             if (!parsed_limits.allFinite())
             {
                 throw std::runtime_error("The parameter '" + parameter_name + "' must contain only finite values.");
@@ -58,14 +55,13 @@ namespace sfg_hardware_interface
 
             constexpr auto N = LimitsMatrix::ColsAtCompileTime;
             const auto monotonically_increasing = (parsed_limits.leftCols<N - 1>().array() <= parsed_limits.rightCols<N - 1>().array()).all();
-            const auto negative_dead_band_is_negative = (parsed_limits.col(2).array() <= 0.0).all();
-            const auto positive_dead_band_is_positive = (parsed_limits.col(3).array() >= 0.0).all();
+            const auto negative_dead_band_is_negative = (parsed_limits.col(1).array() <= 0.0).all();
+            const auto positive_dead_band_is_positive = (parsed_limits.col(2).array() >= 0.0).all();
 
             if (!monotonically_increasing || !negative_dead_band_is_negative || !positive_dead_band_is_positive)
             {
                 throw std::runtime_error("The parameter '" + parameter_name + "' must satisfy: " + descriptor.additional_constraints);
             }
-
             return parsed_limits.cast<float>();
         };
 
@@ -73,17 +69,17 @@ namespace sfg_hardware_interface
             "linear",
             "m/s",
             std::vector<double>{
-                -0.5, -0.3, -0.05, 0.05, 0.3, 0.5,
-                -0.5, -0.3, -0.05, 0.05, 0.3, 0.5,
-                -0.5, -0.3, -0.05, 0.05, 0.3, 0.5});
+                -0.5, -0.05, 0.05, 0.5,
+                -0.5, -0.05, 0.05, 0.5,
+                -0.5, -0.05, 0.05, 0.5});
 
         m_angular_limits = declare_limits_parameter(
             "angular",
             "rad/s",
             std::vector<double>{
-                -1.0, -0.3, -0.05, 0.05, 0.3, 1.0,
-                -1.0, -0.3, -0.05, 0.05, 0.3, 1.0,
-                -1.0, -0.3, -0.05, 0.05, 0.3, 1.0});
+                -1.0, -0.05, 0.05, 1.0,
+                -1.0, -0.05, 0.05, 1.0,
+                -1.0, -0.05, 0.05, 1.0});
 
         m_odom_frame_id = declare_parameter<std::string>(
             "odom_frame_id",
@@ -284,7 +280,7 @@ namespace sfg_hardware_interface
             static_cast<float>(velocity.z));
 
         // 1. Clamp each axis to its max negative/positive speed.
-        clamped_velocity = clamped_velocity.max(limits.array().col(0)).min(limits.array().col(5));
+        clamped_velocity = clamped_velocity.max(limits.array().col(0)).min(limits.array().col(3));
 
         // 2. Limit the total speed to the largest configured max speed.
         const float max_speed = limits.array().abs().maxCoeff();
@@ -296,7 +292,7 @@ namespace sfg_hardware_interface
         }
 
         // 3. Set velocities within the dead band to zero.
-        clamped_velocity = (clamped_velocity >= limits.array().col(2) && clamped_velocity <= limits.array().col(3)).select(0.0f, clamped_velocity);
+        clamped_velocity = (clamped_velocity >= limits.array().col(1) && clamped_velocity <= limits.array().col(2)).select(0.0f, clamped_velocity);
 
         geometry_msgs::msg::Vector3 result;
         result.x = clamped_velocity.x();
