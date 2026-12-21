@@ -3,10 +3,14 @@ from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode, ParameterFile
-from sfg_utils.fqn import Resource, RosFqnBuilder, RosFqnSegment, Scope
+from sfg_utils.fqn import Component, Resource, RosFqnBuilder, RosFqnSegment, Scope
 
-local_namespace = RosFqnBuilder().scope(Scope.Local).agent()
-global_namespace = RosFqnBuilder().scope(Scope.Global).agent()
+local_namespace = (
+    RosFqnBuilder().scope(Scope.Local).agent().component(Component.Navigation)
+)
+global_namespace = (
+    RosFqnBuilder().scope(Scope.Global).agent().component(Component.Navigation)
+)
 
 
 def generate_launch_description() -> launch.LaunchDescription:
@@ -23,7 +27,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         name="behavior_server",
         parameters=[parameter_file],
         remappings=[("cmd_vel", "cmd_vel_nav")],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
     )
 
     bt_navigator_node = ComposableNode(
@@ -36,10 +40,10 @@ def generate_launch_description() -> launch.LaunchDescription:
             # the container's global arguments.
             (
                 "follow_path",
-                global_namespace.resource(Resource.Custom, "follow_path").build(),
+                global_namespace.resource(Resource.FollowPath).build(),
             ),
         ],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
     )
 
     collision_monitor_node = ComposableNode(
@@ -48,21 +52,21 @@ def generate_launch_description() -> launch.LaunchDescription:
         name="collision_monitor",
         parameters=[parameter_file],
         remappings=[],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
     )
 
     controller_server_node = ComposableNode(
         package="nav2_controller",
         plugin="nav2_controller::ControllerServer",
         name="controller_server",
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
         parameters=[parameter_file],
         remappings=[
             ("cmd_vel", "cmd_vel_nav"),
             # Must match the 'follow_path' remapping of 'bt_navigator'.
             (
                 "follow_path",
-                global_namespace.resource(Resource.Custom, "follow_path").build(),
+                global_namespace.resource(Resource.FollowPath).build(),
             ),
         ],
     )
@@ -73,7 +77,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         name="planner_server",
         parameters=[parameter_file],
         remappings=[],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
     )
 
     smoother_server_node = ComposableNode(
@@ -82,7 +86,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         name="smoother_server",
         parameters=[parameter_file],
         remappings=[],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
     )
 
     velocity_smoother_node = ComposableNode(
@@ -91,7 +95,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         name="velocity_smoother",
         parameters=[parameter_file],
         remappings=[("cmd_vel", "cmd_vel_nav")],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
     )
 
     waypoint_follower_node = ComposableNode(
@@ -100,7 +104,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         name="waypoint_follower",
         parameters=[parameter_file],
         remappings=[],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
     )
 
     lifecycle_manager_node = ComposableNode(
@@ -108,7 +112,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         plugin="nav2_lifecycle_manager::LifecycleManager",
         name="lifecycle_manager_navigation",
         parameters=[parameter_file],
-        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
+        namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Component),
     )
 
     return launch.LaunchDescription(
@@ -118,7 +122,7 @@ def generate_launch_description() -> launch.LaunchDescription:
                 package="rclcpp_components",
                 executable="component_container",
                 namespace=local_namespace.build(
-                    RosFqnSegment.Scope, RosFqnSegment.Agent
+                    RosFqnSegment.Scope, RosFqnSegment.Component
                 ),
                 name="nav2_container",
                 output="screen",
