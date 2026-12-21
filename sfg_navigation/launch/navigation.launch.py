@@ -3,6 +3,8 @@ from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode, ParameterFile
+from nav2_common.launch import RewrittenYaml
+from sfg_utils.agent_utils import get_agent_name, sanitize_agent_name
 from sfg_utils.fqn import Component, Resource, RosFqnBuilder, RosFqnSegment, Scope
 
 local_namespace = (
@@ -11,14 +13,23 @@ local_namespace = (
 global_namespace = (
     RosFqnBuilder().scope(Scope.Global).agent().component(Component.Navigation)
 )
+sanitized_agent_name = sanitize_agent_name(get_agent_name())
 
 
 def generate_launch_description() -> launch.LaunchDescription:
-    parameter_file_argument = DeclareLaunchArgument(
-        "parameter_file", description="Path to the Nav2 parameter file."
+    parameter_filepath_argument = DeclareLaunchArgument(
+        "parameter_filepath", description="Path to the Nav2 parameter file."
     )
     parameter_file = ParameterFile(
-        LaunchConfiguration(parameter_file_argument.name), allow_substs=True
+        RewrittenYaml(
+            source_file=LaunchConfiguration(parameter_filepath_argument.name),
+            root_key=local_namespace.build(
+                RosFqnSegment.Scope, RosFqnSegment.Component
+            ),
+            param_rewrites={},
+            convert_types=True,
+        ),
+        allow_substs=True,
     )
 
     behavior_server_node = ComposableNode(
@@ -117,14 +128,39 @@ def generate_launch_description() -> launch.LaunchDescription:
 
     return launch.LaunchDescription(
         [
-            parameter_file_argument,
+            DeclareLaunchArgument(
+                "base_frame",
+                default_value=f"{sanitized_agent_name}/base_link",
+                description="Base frame of the agent. Available as $(var base_frame) in the parameter file.",
+            ),
+            DeclareLaunchArgument(
+                "odom_frame",
+                default_value=f"{sanitized_agent_name}/odom",
+                description="Odometry frame of the agent. Available as $(var odom_frame) in the parameter file.",
+            ),
+            DeclareLaunchArgument(
+                "odom_topic",
+                default_value=local_namespace.component(Component.LocomotionController)
+                .resource(Resource.Odom)
+                .build(),
+                description="Odometry topic. Available as $(var odom_topic) in the parameter file.",
+            ),
+            DeclareLaunchArgument(
+                "cmd_vel_topic",
+                default_value=global_namespace.component(Component.LocomotionController)
+                .resource(Resource.CmdVel)
+                .build(),
+                description="Topic for the final velocity commands. Available as $(var cmd_vel_topic) in the parameter "
+                "file.",
+            ),
+            parameter_filepath_argument,
             ComposableNodeContainer(
                 package="rclcpp_components",
                 executable="component_container",
                 namespace=local_namespace.build(
                     RosFqnSegment.Scope, RosFqnSegment.Component
                 ),
-                name="nav2_container",
+                name="navigation_container",
                 output="screen",
                 arguments=[
                     "--executor-type",
