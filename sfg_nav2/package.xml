@@ -4,7 +4,7 @@
   <name>sfg_nav2</name>
   <version>0.0.0</version>
   <description>The package responsible for launching the entire Nav2 software stack.</description>
-  <maintainer email="constantin.blessing@hs-esslingen.de">Constantin Blessing</maintainer>
+  <maintainer email="tiweit01@hs-esslingen.de">Till Wendel</maintainer>
   <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
@@ -14,7 +14,6 @@
   <exec_depend>nav2_behaviors</exec_depend>
   <exec_depend>nav2_bt_navigator</exec_depend>
   <exec_depend>nav2_collision_monitor</exec_depend>
-  <exec_depend>nav2_common</exec_depend>
   <exec_depend>nav2_controller</exec_depend>
   <exec_depend>nav2_costmap_2d</exec_depend>
   <exec_depend>nav2_lifecycle_manager</exec_depend>
@@ -24,8 +23,8 @@
   <exec_depend>nav2_smoother</exec_depend>
   <exec_depend>nav2_velocity_smoother</exec_depend>
   <exec_depend>nav2_waypoint_follower</exec_depend>
-  <exec_depend>python3-rospkg</exec_depend>
-  <exec_depend>rospkg</exec_depend>
+  <exec_depend>rclcpp_components</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
   <exec_depend>sfg_utils</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>

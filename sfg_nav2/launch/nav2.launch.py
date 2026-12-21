@@ -1,44 +1,27 @@
 import launch
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode, ParameterFile
-from launch_ros.substitutions import FindPackageShare
-from nav2_common.launch import RewrittenYaml
-from rospkg import get_package_name
 from sfg_utils.fqn import Resource, RosFqnBuilder, RosFqnSegment, Scope
 
-package_name = get_package_name(__file__)
 local_namespace = RosFqnBuilder().scope(Scope.Local).agent()
 global_namespace = RosFqnBuilder().scope(Scope.Global).agent()
 
 
 def generate_launch_description() -> launch.LaunchDescription:
-    common_params = ParameterFile(
-        RewrittenYaml(
-            source_file=PathJoinSubstitution(
-                [
-                    FindPackageShare(package_name),
-                    "config",
-                    "nav2_params_common.yaml",
-                ]
-            ),
-            root_key=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
-            param_rewrites={},
-            convert_types=True,
-        ),
-        allow_substs=True,
+    parameter_file_argument = DeclareLaunchArgument(
+        "parameter_file", description="Path to the Nav2 parameter file."
     )
-
-    configured_params = ParameterFile(
-        LaunchConfiguration("param_file"), allow_substs=True
+    parameter_file = ParameterFile(
+        LaunchConfiguration(parameter_file_argument.name), allow_substs=True
     )
 
     behavior_server_node = ComposableNode(
         package="nav2_behaviors",
         plugin="behavior_server::BehaviorServer",
         name="behavior_server",
-        parameters=[common_params, configured_params],
+        parameters=[parameter_file],
         remappings=[("cmd_vel", "cmd_vel_nav")],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
@@ -47,8 +30,15 @@ def generate_launch_description() -> launch.LaunchDescription:
         package="nav2_bt_navigator",
         plugin="nav2_bt_navigator::BtNavigator",
         name="bt_navigator",
-        parameters=[common_params, configured_params],
-        remappings=[],
+        parameters=[parameter_file],
+        remappings=[
+            # The internal BT action clients inherit the remappings of this node, but not
+            # the container's global arguments.
+            (
+                "follow_path",
+                global_namespace.resource(Resource.Custom, "follow_path").build(),
+            ),
+        ],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
 
@@ -56,21 +46,20 @@ def generate_launch_description() -> launch.LaunchDescription:
         package="nav2_collision_monitor",
         plugin="nav2_collision_monitor::CollisionMonitor",
         name="collision_monitor",
-        parameters=[common_params, configured_params],
+        parameters=[parameter_file],
         remappings=[],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
 
-    controller_node = ComposableNode(
+    controller_server_node = ComposableNode(
         package="nav2_controller",
         plugin="nav2_controller::ControllerServer",
         name="controller_server",
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
-        parameters=[common_params, configured_params],
+        parameters=[parameter_file],
         remappings=[
             ("cmd_vel", "cmd_vel_nav"),
-            # Components ignore the container's global args, so the action
-            # server needs its own remap (the BT client gets the global one).
+            # Must match the 'follow_path' remapping of 'bt_navigator'.
             (
                 "follow_path",
                 global_namespace.resource(Resource.Custom, "follow_path").build(),
@@ -78,11 +67,11 @@ def generate_launch_description() -> launch.LaunchDescription:
         ],
     )
 
-    planner_node = ComposableNode(
+    planner_server_node = ComposableNode(
         package="nav2_planner",
         plugin="nav2_planner::PlannerServer",
         name="planner_server",
-        parameters=[common_params, configured_params],
+        parameters=[parameter_file],
         remappings=[],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
@@ -91,7 +80,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         package="nav2_smoother",
         plugin="nav2_smoother::SmootherServer",
         name="smoother_server",
-        parameters=[common_params, configured_params],
+        parameters=[parameter_file],
         remappings=[],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
@@ -100,7 +89,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         package="nav2_velocity_smoother",
         plugin="nav2_velocity_smoother::VelocitySmoother",
         name="velocity_smoother",
-        parameters=[common_params, configured_params],
+        parameters=[parameter_file],
         remappings=[("cmd_vel", "cmd_vel_nav")],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
@@ -109,7 +98,7 @@ def generate_launch_description() -> launch.LaunchDescription:
         package="nav2_waypoint_follower",
         plugin="nav2_waypoint_follower::WaypointFollower",
         name="waypoint_follower",
-        parameters=[common_params, configured_params],
+        parameters=[parameter_file],
         remappings=[],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
@@ -118,41 +107,32 @@ def generate_launch_description() -> launch.LaunchDescription:
         package="nav2_lifecycle_manager",
         plugin="nav2_lifecycle_manager::LifecycleManager",
         name="lifecycle_manager_navigation",
-        parameters=[common_params, configured_params],
+        parameters=[parameter_file],
         namespace=local_namespace.build(RosFqnSegment.Scope, RosFqnSegment.Agent),
     )
 
     return launch.LaunchDescription(
         [
-            DeclareLaunchArgument("log_level", default_value="info"),
-            DeclareLaunchArgument("param_file"),
-            DeclareLaunchArgument("use_respawn", default_value="false"),
+            parameter_file_argument,
             ComposableNodeContainer(
                 package="rclcpp_components",
-                executable="component_container_mt",
+                executable="component_container",
                 namespace=local_namespace.build(
                     RosFqnSegment.Scope, RosFqnSegment.Agent
                 ),
                 name="nav2_container",
                 output="screen",
-                respawn=LaunchConfiguration("use_respawn"),
                 arguments=[
-                    "--ros-args",
-                    "--log-level",
-                    LaunchConfiguration("log_level"),
-                    # I need to remap the follow_path topic globally, because bt_navigator creates an internal client node (with its own
-                    # NodeOptions arguments) for BT action clients, so component remappings don't reach it.
-                    "-r",
-                    "follow_path:="
-                    + global_namespace.resource(Resource.Custom, "follow_path").build(),
+                    "--executor-type",
+                    "multi-threaded",
                 ],
-                parameters=[common_params, configured_params],
+                parameters=[parameter_file],
                 composable_node_descriptions=[
                     behavior_server_node,
                     bt_navigator_node,
                     collision_monitor_node,
-                    controller_node,
-                    planner_node,
+                    controller_server_node,
+                    planner_server_node,
                     smoother_server_node,
                     velocity_smoother_node,
                     waypoint_follower_node,
