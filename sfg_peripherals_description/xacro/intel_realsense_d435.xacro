@@ -9,7 +9,6 @@
 
     <link name="${name}">
       <visual>
-        <origin xyz="0 0 0" rpy="${0.5 * pi} 0 0" />
         <geometry>
           <mesh
             filename="package://sfg_peripherals_description/mesh/intel_realsense_d435.glb" />
