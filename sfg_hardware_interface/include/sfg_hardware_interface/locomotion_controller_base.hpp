@@ -35,7 +35,6 @@ namespace sfg_hardware_interface
         std::map<std::string, std::function<void()>> m_action_map;
 
     private:
-        // One row per axis (x, y, z) with the columns [negative value, positive value].
         using RangesMatrix = Eigen::Matrix<float, 3, 2>;
 
         class UnsupportedActionException : public std::exception
