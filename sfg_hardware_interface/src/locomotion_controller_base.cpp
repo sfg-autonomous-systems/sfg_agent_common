@@ -25,61 +25,83 @@ namespace sfg_hardware_interface
                     "Messages that have been received with a timestamp older "
                     "than this value will be ignored. Unit is [s]."));
 
-        // The trailing return type is required because else Eigen returns a lazily evaluated expression that relies on the local matrix 'parsed_limits'.
-        auto declare_limits_parameter = [this](
-                                            const std::string &kind,
-                                            const std::string &unit,
-                                            const std::vector<double> &default_values) -> LimitsMatrix
+        // The trailing return type is required because else Eigen returns a lazily evaluated expression that relies on the local matrix 'parsed_ranges'.
+        auto declare_ranges_parameter = [this](
+                                            const std::string &parameter_name,
+                                            const std::string &description,
+                                            const std::vector<double> &default_values) -> RangesMatrix
         {
-            const auto parameter_name = kind + "_limits";
             auto descriptor = rcl_interfaces::msg::ParameterDescriptor();
             descriptor.set__read_only(true);
-            descriptor.set__description(
-                "Signed " + kind + " velocity limits along each axis (order: x, y, z) in [" + unit + "]. Each axis has the following values: " +
-                "[max negative speed, negative dead band edge, positive dead band edge, max positive speed]. " +
-                "Commands are clamped to the max speeds and values inside the dead band become 0.");
+            descriptor.set__description(description);
             descriptor.set__additional_constraints(
-                std::to_string(LimitsMatrix::ColsAtCompileTime) + " values per axis, ordered: v0 <= v1 <= 0 <= v2 <= v3.");
+                std::to_string(RangesMatrix::ColsAtCompileTime) + " values per axis (order: x, y, z), ordered: negative value <= 0 <= positive value.");
 
-            auto raw_limits = declare_parameter(parameter_name, default_values, descriptor);
-            if (raw_limits.size() != static_cast<size_t>(LimitsMatrix::SizeAtCompileTime))
+            const auto raw_ranges = declare_parameter(parameter_name, default_values, descriptor);
+            if (raw_ranges.size() != static_cast<size_t>(RangesMatrix::SizeAtCompileTime))
             {
-                throw std::runtime_error("The parameter '" + parameter_name + "' must contain exactly " + std::to_string(LimitsMatrix::SizeAtCompileTime) + " values.");
+                throw std::runtime_error("The parameter '" + parameter_name + "' must contain exactly " + std::to_string(RangesMatrix::SizeAtCompileTime) + " values.");
             }
 
-            const auto parsed_limits = Eigen::Matrix<double, LimitsMatrix::ColsAtCompileTime, LimitsMatrix::RowsAtCompileTime>(raw_limits.data()).transpose().eval();
-            if (!parsed_limits.allFinite())
+            const auto parsed_ranges = Eigen::Matrix<double, RangesMatrix::ColsAtCompileTime, RangesMatrix::RowsAtCompileTime>(raw_ranges.data()).transpose().eval();
+            if (!parsed_ranges.allFinite())
             {
                 throw std::runtime_error("The parameter '" + parameter_name + "' must contain only finite values.");
             }
 
-            constexpr auto N = LimitsMatrix::ColsAtCompileTime;
-            const auto monotonically_increasing = (parsed_limits.leftCols<N - 1>().array() <= parsed_limits.rightCols<N - 1>().array()).all();
-            const auto negative_dead_band_is_negative = (parsed_limits.col(1).array() <= 0.0).all();
-            const auto positive_dead_band_is_positive = (parsed_limits.col(2).array() >= 0.0).all();
-
-            if (!monotonically_increasing || !negative_dead_band_is_negative || !positive_dead_band_is_positive)
+            if ((parsed_ranges.col(0).array() > 0.0).any() || (parsed_ranges.col(1).array() < 0.0).any())
             {
                 throw std::runtime_error("The parameter '" + parameter_name + "' must satisfy: " + descriptor.additional_constraints);
             }
-            return parsed_limits.cast<float>();
+            return parsed_ranges.cast<float>();
         };
 
-        m_linear_limits = declare_limits_parameter(
-            "linear",
-            "m/s",
-            std::vector<double>{
-                -0.5, -0.05, 0.05, 0.5,
-                -0.5, -0.05, 0.05, 0.5,
-                -0.5, -0.05, 0.05, 0.5});
+        auto validate_dead_bands = [](const std::string &kind, const RangesMatrix &dead_bands, const RangesMatrix &limits)
+        {
+            if ((dead_bands.col(0).array() < limits.col(0).array()).any() || (dead_bands.col(1).array() > limits.col(1).array()).any())
+            {
+                throw std::runtime_error("The parameter '" + kind + "_dead_bands' must lie within '" + kind + "_limits'.");
+            }
+        };
 
-        m_angular_limits = declare_limits_parameter(
-            "angular",
-            "rad/s",
+        m_linear_dead_bands = declare_ranges_parameter(
+            "linear_dead_bands",
+            "Linear velocity dead band along each axis in [m/s]: [negative edge, positive edge]. "
+            "Incoming command values inside the dead band become 0.",
             std::vector<double>{
-                -1.0, -0.05, 0.05, 1.0,
-                -1.0, -0.05, 0.05, 1.0,
-                -1.0, -0.05, 0.05, 1.0});
+                -0.05, 0.05,
+                -0.05, 0.05,
+                -0.05, 0.05});
+
+        m_linear_limits = declare_ranges_parameter(
+            "linear_limits",
+            "Signed linear velocity limits along each axis in [m/s]: [max negative speed, max positive speed]. "
+            "The final command is clamped to these limits.",
+            std::vector<double>{
+                -0.5, 0.5,
+                -0.5, 0.5,
+                -0.5, 0.5});
+
+        m_angular_dead_bands = declare_ranges_parameter(
+            "angular_dead_bands",
+            "Angular velocity dead band around each axis in [rad/s]: [negative edge, positive edge]. "
+            "Incoming command values inside the dead band become 0.",
+            std::vector<double>{
+                -0.05, 0.05,
+                -0.05, 0.05,
+                -0.05, 0.05});
+
+        m_angular_limits = declare_ranges_parameter(
+            "angular_limits",
+            "Signed angular velocity limits around each axis in [rad/s]: [max negative speed, max positive speed]. "
+            "The final command is clamped to these limits.",
+            std::vector<double>{
+                -1.0, 1.0,
+                -1.0, 1.0,
+                -1.0, 1.0});
+
+        validate_dead_bands("linear", m_linear_dead_bands, m_linear_limits);
+        validate_dead_bands("angular", m_angular_dead_bands, m_angular_limits);
 
         m_odom_frame_id = declare_parameter<std::string>(
             "odom_frame_id",
@@ -130,6 +152,11 @@ namespace sfg_hardware_interface
     {
         throw UnsupportedActionException();
     };
+
+    void LocomotionControllerBase::adjust_cmd(geometry_msgs::msg::TwistStamped &cmd)
+    {
+        (void)cmd;
+    }
 
     void LocomotionControllerBase::add_action(const std::string &name, std::function<void()> function)
     {
@@ -194,19 +221,23 @@ namespace sfg_hardware_interface
             return;
         }
 
-        if (!is_finite(msg->twist.linear) || !is_finite(msg->twist.angular))
-        {
-            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "Received command message with non-finite values. Ignoring.");
-            return;
-        }
-
-        auto cmd = geometry_msgs::msg::TwistStamped();
-        cmd.header = msg->header;
-        cmd.twist.linear = apply_velocity_limits(msg->twist.linear, m_linear_limits);
-        cmd.twist.angular = apply_velocity_limits(msg->twist.angular, m_angular_limits);
+        auto cmd = *msg;
 
         try
         {
+            cmd.twist.linear = apply_dead_bands(cmd.twist.linear, m_linear_dead_bands);
+            cmd.twist.angular = apply_dead_bands(cmd.twist.angular, m_angular_dead_bands);
+            adjust_cmd(cmd);
+
+            if (!is_finite(cmd.twist.linear) || !is_finite(cmd.twist.angular))
+            {
+                RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "Received command message with non-finite values. Ignoring.");
+                return;
+            }
+
+            cmd.header = msg->header;
+            cmd.twist.linear = apply_limits(cmd.twist.linear, m_linear_limits);
+            cmd.twist.angular = apply_limits(cmd.twist.angular, m_angular_limits);
             apply_cmd(cmd);
         }
         catch (const std::exception &exception)
@@ -272,32 +303,45 @@ namespace sfg_hardware_interface
         response->result = sfg_hardware_interface_msgs::srv::TriggerAction::Response::SUCCESS;
     }
 
-    geometry_msgs::msg::Vector3 LocomotionControllerBase::apply_velocity_limits(const geometry_msgs::msg::Vector3 &velocity, const LimitsMatrix &limits)
+    geometry_msgs::msg::Vector3 LocomotionControllerBase::apply_dead_bands(const geometry_msgs::msg::Vector3 &velocity, const RangesMatrix &dead_bands)
     {
-        Eigen::Array3f clamped_velocity(
+        Eigen::Array3f dead_banded_velocity(
+            static_cast<float>(velocity.x),
+            static_cast<float>(velocity.y),
+            static_cast<float>(velocity.z));
+
+        dead_banded_velocity = (dead_banded_velocity >= dead_bands.array().col(0) && dead_banded_velocity <= dead_bands.array().col(1)).select(0.0f, dead_banded_velocity);
+
+        geometry_msgs::msg::Vector3 result;
+        result.x = dead_banded_velocity.x();
+        result.y = dead_banded_velocity.y();
+        result.z = dead_banded_velocity.z();
+        return result;
+    }
+
+    geometry_msgs::msg::Vector3 LocomotionControllerBase::apply_limits(const geometry_msgs::msg::Vector3 &velocity, const RangesMatrix &limits)
+    {
+        Eigen::Array3f limited_velocity(
             static_cast<float>(velocity.x),
             static_cast<float>(velocity.y),
             static_cast<float>(velocity.z));
 
         // 1. Clamp each axis to its max negative/positive speed.
-        clamped_velocity = clamped_velocity.max(limits.array().col(0)).min(limits.array().col(3));
+        limited_velocity = limited_velocity.max(limits.array().col(0)).min(limits.array().col(1));
 
         // 2. Limit the total speed to the largest configured max speed.
         const float max_speed = limits.array().abs().maxCoeff();
-        const float speed = clamped_velocity.matrix().norm();
+        const float speed = limited_velocity.matrix().norm();
 
         if (speed > max_speed)
         {
-            clamped_velocity *= max_speed / speed;
+            limited_velocity *= max_speed / speed;
         }
 
-        // 3. Set velocities within the dead band to zero.
-        clamped_velocity = (clamped_velocity >= limits.array().col(1) && clamped_velocity <= limits.array().col(2)).select(0.0f, clamped_velocity);
-
         geometry_msgs::msg::Vector3 result;
-        result.x = clamped_velocity.x();
-        result.y = clamped_velocity.y();
-        result.z = clamped_velocity.z();
+        result.x = limited_velocity.x();
+        result.y = limited_velocity.y();
+        result.z = limited_velocity.z();
         return result;
     }
 }
