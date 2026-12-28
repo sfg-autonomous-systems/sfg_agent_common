@@ -31,49 +31,49 @@ macro(sfg_utils__add_internal TARGET_NAME)
         )
     endif()
 
-    set(SCOPE "PUBLIC")
-    set(IS_SYSTEM "")
+    set(scope "PUBLIC")
+    set(is_system "")
 
     foreach(include_dir IN LISTS ARG_ADDITIONAL_INCLUDE_DIRS)
         if("${include_dir}" STREQUAL "PUBLIC" OR "${include_dir}" STREQUAL "INTERFACE" OR "${include_dir}" STREQUAL "PRIVATE")
-            set(SCOPE "${include_dir}")
+            set(scope "${include_dir}")
             continue()
         endif()
 
         if("${include_dir}" STREQUAL "SYSTEM")
-            set(IS_SYSTEM "SYSTEM")
+            set(is_system "SYSTEM")
             continue()
         endif()
 
         if("${include_dir}" STREQUAL "NO_SYSTEM")
-            set(IS_SYSTEM "")
+            set(is_system "")
             continue()
         endif()
 
         if(ARG_EXECUTABLE)
-            target_include_directories("${target_name}" ${IS_SYSTEM} "${SCOPE}"
+            target_include_directories("${target_name}" ${is_system} "${scope}"
                 $<BUILD_INTERFACE:${include_dir}>
             )
         else()
-            target_include_directories("${target_name}" ${IS_SYSTEM} "${SCOPE}"
+            target_include_directories("${target_name}" ${is_system} "${scope}"
                 $<BUILD_INTERFACE:${include_dir}>
                 $<INSTALL_INTERFACE:include>
             )
         endif()
     endforeach()
 
-    set(SCOPE "PUBLIC")
+    set(scope "PUBLIC")
     set(export_dependencies "")
 
     foreach(dependency IN LISTS ARG_DEPENDENCIES)
         if("${dependency}" STREQUAL "PUBLIC" OR "${dependency}" STREQUAL "INTERFACE" OR "${dependency}" STREQUAL "PRIVATE")
-            set(SCOPE "${dependency}")
+            set(scope "${dependency}")
             continue()
         endif()
 
-        target_link_libraries("${target_name}" "${SCOPE}" "${dependency}")
+        target_link_libraries("${target_name}" "${scope}" "${dependency}")
 
-        if(ARG_EXECUTABLE OR "${SCOPE}" STREQUAL "PRIVATE")
+        if(ARG_EXECUTABLE OR "${scope}" STREQUAL "PRIVATE")
             continue()
         endif()
 
@@ -137,15 +137,15 @@ macro(sfg_utils__add_internal TARGET_NAME)
         )
 
         # Install the additional public include directories, too.
-        set(SCOPE "PUBLIC")
+        set(scope "PUBLIC")
 
         foreach(include_dir IN LISTS ARG_ADDITIONAL_INCLUDE_DIRS)
             if("${include_dir}" STREQUAL "PUBLIC" OR "${include_dir}" STREQUAL "INTERFACE" OR "${include_dir}" STREQUAL "PRIVATE")
-                set(SCOPE "${include_dir}")
+                set(scope "${include_dir}")
                 continue()
             endif()
 
-            if("${SCOPE}" STREQUAL "PRIVATE")
+            if("${scope}" STREQUAL "PRIVATE")
                 continue()
             endif()
 
