@@ -94,13 +94,15 @@ macro(sfg_utils__add_internal TARGET_NAME)
             endif()
         endif()
 
-        if(NOT "${package_name}" STREQUAL "")
-            if(NOT has_package_name AND NOT ${package_name}_FOUND)
-                message(FATAL_ERROR "${target_name}: Package '${package_name}' of '${dependency}' has not been found.")
-            endif()
-
-            list(APPEND export_dependencies "${package_name}")
+        if("${package_name}" STREQUAL "")
+            continue()
         endif()
+
+        if(NOT has_package_name AND NOT ${package_name}_FOUND)
+            message(FATAL_ERROR "${target_name}: Package '${package_name}' of '${dependency}' has not been found.")
+        endif()
+
+        list(APPEND export_dependencies "${package_name}")
     endforeach()
 
     if(ARG_EXECUTABLE)
