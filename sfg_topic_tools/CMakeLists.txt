@@ -25,8 +25,6 @@ sfg_utils__add_component("relay" "${PROJECT_NAME}::Relay"
   rclcpp::rclcpp
   PRIVATE
   rclcpp_components::component
-  EXPORT_DEPENDENCIES
-  rclcpp
 )
 
 if(BUILD_TESTING)

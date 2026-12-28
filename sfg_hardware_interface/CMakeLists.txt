@@ -48,13 +48,6 @@ sfg_utils__add_library("${target_name}"
   tf2_ros::tf2_ros
   PRIVATE
   sfg_utils::sfg_utils
-  EXPORT_DEPENDENCIES
-  Eigen3
-  geometry_msgs
-  nav_msgs
-  rclcpp
-  sfg_hardware_interface_msgs
-  tf2_ros
 )
 
 sfg_utils__add_component("vicon_localizer" "${PROJECT_NAME}::ViconLocalizer"
@@ -71,9 +64,6 @@ sfg_utils__add_component("vicon_localizer" "${PROJECT_NAME}::ViconLocalizer"
   PUBLIC
   rclcpp::rclcpp
   tf2_ros::tf2_ros
-  EXPORT_DEPENDENCIES
-  rclcpp
-  tf2_ros
 )
 
 sfg_utils__add_component("wifi_link_status_publisher" "${PROJECT_NAME}::WifiLinkStatusPublisher"
@@ -90,9 +80,6 @@ sfg_utils__add_component("wifi_link_status_publisher" "${PROJECT_NAME}::WifiLink
   PUBLIC
   rclcpp::rclcpp
   sfg_hardware_interface_msgs::sfg_hardware_interface_msgs
-  EXPORT_DEPENDENCIES
-  rclcpp
-  sfg_hardware_interface_msgs
 )
 
 if(BUILD_TESTING)

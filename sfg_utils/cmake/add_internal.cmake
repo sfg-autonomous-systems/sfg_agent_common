@@ -3,7 +3,7 @@ macro(sfg_utils__add_internal TARGET_NAME)
         "ARG"
         "EXECUTABLE"
         ""
-        "SOURCES;ADDITIONAL_INCLUDE_DIRS;DEPENDENCIES;EXPORT_DEPENDENCIES;ADDITIONAL_INSTALL_TARGETS"
+        "SOURCES;ADDITIONAL_INCLUDE_DIRS;DEPENDENCIES;ADDITIONAL_INSTALL_TARGETS"
         "${ARGN}"
     )
 
@@ -63,6 +63,7 @@ macro(sfg_utils__add_internal TARGET_NAME)
     endforeach()
 
     set(SCOPE "PUBLIC")
+    set(export_dependencies "")
 
     foreach(dependency IN LISTS ARG_DEPENDENCIES)
         if("${dependency}" STREQUAL "PUBLIC" OR "${dependency}" STREQUAL "INTERFACE" OR "${dependency}" STREQUAL "PRIVATE")
@@ -71,6 +72,35 @@ macro(sfg_utils__add_internal TARGET_NAME)
         endif()
 
         target_link_libraries("${target_name}" "${SCOPE}" "${dependency}")
+
+        if(ARG_EXECUTABLE OR "${SCOPE}" STREQUAL "PRIVATE")
+            continue()
+        endif()
+
+        # The package name is the part before '::', or the whole name if there is no namespace.
+        string(REGEX REPLACE "::.*$" "" package_name "${dependency}")
+        set(has_package_name FALSE)
+
+        if(TARGET "${dependency}")
+            get_target_property(is_imported "${dependency}" IMPORTED)
+            get_property(has_package_name TARGET "${dependency}" PROPERTY EXPORT_FIND_PACKAGE_NAME SET)
+
+            if(has_package_name)
+                # The property overrides the derived package name. An empty value exports nothing.
+                get_property(package_name TARGET "${dependency}" PROPERTY EXPORT_FIND_PACKAGE_NAME)
+            elseif(NOT is_imported)
+                # Targets defined in the same package are not exported.
+                set(package_name "")
+            endif()
+        endif()
+
+        if(NOT "${package_name}" STREQUAL "")
+            if(NOT has_package_name AND NOT ${package_name}_FOUND)
+                message(FATAL_ERROR "${target_name}: Package '${package_name}' of '${dependency}' has not been found.")
+            endif()
+
+            list(APPEND export_dependencies "${package_name}")
+        endif()
     endforeach()
 
     if(ARG_EXECUTABLE)
@@ -81,8 +111,9 @@ macro(sfg_utils__add_internal TARGET_NAME)
     else()
         ament_export_targets("${export_name}" HAS_LIBRARY_TARGET)
 
-        if(ARG_EXPORT_DEPENDENCIES)
-            ament_export_dependencies(${ARG_EXPORT_DEPENDENCIES})
+        if(export_dependencies)
+            list(REMOVE_DUPLICATES export_dependencies)
+            ament_export_dependencies(${export_dependencies})
         endif()
 
         install(
