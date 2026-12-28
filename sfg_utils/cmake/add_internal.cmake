@@ -77,21 +77,22 @@ macro(sfg_utils__add_internal TARGET_NAME)
             continue()
         endif()
 
+        # Plain libraries, e.g. 'pthread', do not belong to a package.
+        if(NOT TARGET "${dependency}")
+            continue()
+        endif()
+
         # The package name is the part before '::', or the whole name if there is no namespace.
         string(REGEX REPLACE "::.*$" "" package_name "${dependency}")
-        set(has_package_name FALSE)
+        get_target_property(is_imported "${dependency}" IMPORTED)
+        get_property(has_package_name TARGET "${dependency}" PROPERTY EXPORT_FIND_PACKAGE_NAME SET)
 
-        if(TARGET "${dependency}")
-            get_target_property(is_imported "${dependency}" IMPORTED)
-            get_property(has_package_name TARGET "${dependency}" PROPERTY EXPORT_FIND_PACKAGE_NAME SET)
-
-            if(has_package_name)
-                # The property overrides the derived package name. An empty value exports nothing.
-                get_property(package_name TARGET "${dependency}" PROPERTY EXPORT_FIND_PACKAGE_NAME)
-            elseif(NOT is_imported)
-                # Targets defined in the same package are not exported.
-                set(package_name "")
-            endif()
+        if(has_package_name)
+            # The property overrides the derived package name. An empty value exports nothing.
+            get_property(package_name TARGET "${dependency}" PROPERTY EXPORT_FIND_PACKAGE_NAME)
+        elseif(NOT is_imported)
+            # Targets defined in the same package are not exported.
+            set(package_name "")
         endif()
 
         if("${package_name}" STREQUAL "")
