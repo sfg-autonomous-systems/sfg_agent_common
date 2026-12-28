@@ -23,9 +23,6 @@ sfg_utils__add_library("${PROJECT_NAME}"
   PUBLIC
   composition_interfaces::composition_interfaces
   rclcpp::rclcpp
-  EXPORT_DEPENDENCIES
-  composition_interfaces
-  rclcpp
 )
 
 if(BUILD_TESTING)

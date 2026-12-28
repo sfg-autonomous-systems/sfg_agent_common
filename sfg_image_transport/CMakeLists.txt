@@ -31,10 +31,6 @@ sfg_utils__add_component("republisher" "${PROJECT_NAME}::Republisher"
   PRIVATE
   rclcpp_components::component
   sfg_pluginlib::sfg_pluginlib
-  EXPORT_DEPENDENCIES
-  image_transport
-  pluginlib
-  rclcpp
 )
 
 if(BUILD_TESTING)

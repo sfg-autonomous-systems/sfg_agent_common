@@ -24,8 +24,6 @@ sfg_utils__add_library("${PROJECT_NAME}"
   DEPENDENCIES
   PUBLIC
   pluginlib::pluginlib
-  EXPORT_DEPENDENCIES
-  pluginlib
 )
 
 if(BUILD_TESTING)

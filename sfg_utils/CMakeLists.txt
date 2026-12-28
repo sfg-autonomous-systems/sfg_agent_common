@@ -35,9 +35,6 @@ sfg_utils__add_library("${target_name_cpp}"
   magic_enum::magic_enum
   PRIVATE
   rmw::rmw
-  EXPORT_DEPENDENCIES
-  magic_enum
-  rclcpp
 )
 
 set(target_name_py "${PROJECT_NAME}_py")

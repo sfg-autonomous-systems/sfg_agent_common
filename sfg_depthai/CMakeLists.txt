@@ -38,12 +38,6 @@ sfg_utils__add_component("camera" "${PROJECT_NAME}::Camera"
   PRIVATE
   rclcpp_components::component
   sfg_utils::sfg_utils
-  EXPORT_DEPENDENCIES
-  depthai
-  depthai_bridge
-  image_transport
-  rclcpp
-  sensor_msgs
 )
 
 if(BUILD_TESTING)
