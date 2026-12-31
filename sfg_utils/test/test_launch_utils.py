@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from launch import LaunchContext, LaunchDescription, LaunchDescriptionEntity
+from launch.actions import (
+    ForEach,
+    GroupAction,
+    LogInfo,
+    OpaqueFunction,
+    RegisterEventHandler,
+    TimerAction,
+)
+from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessStart
+from launch_ros.actions import ComposableNodeContainer, LoadComposableNodes, Node
+from launch_ros.descriptions import ComposableNode
+from sfg_utils.launch_utils import RedirectComposition, include_into_container
+
+from sfg_utils import launch_utils
+
+TARGET = "/target"
+LOAD_DESCRIPTIONS = "_LoadComposableNodes__composable_node_descriptions"
+
+CHILD_LAUNCH_FILE = """
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, SetLaunchConfiguration
+from launch_ros.actions import ComposableNodeContainer
+
+
+def generate_launch_description():
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument("argument"),
+            SetLaunchConfiguration("child_only", "true"),
+            ComposableNodeContainer(
+                name="child", namespace="", package="package", executable="executable"
+            ),
+        ]
+    )
+"""
+
+
+def _create_node() -> ComposableNode:
+    return ComposableNode(package="package", plugin="Plugin", name="node")
+
+
+def _create_container(
+    *nodes: ComposableNode, condition: IfCondition | None = None
+) -> ComposableNodeContainer:
+    return ComposableNodeContainer(
+        name="child",
+        namespace="",
+        package="rclcpp_components",
+        executable="component_container_mt",
+        composable_node_descriptions=list(nodes),
+        condition=condition,
+    )
+
+
+def _visit(
+    entity: LaunchDescriptionEntity, context: LaunchContext | None = None
+) -> Iterator[LaunchDescriptionEntity]:
+    """Visit an entity like the launch system, but do not run or load any nodes."""
+    context = context or LaunchContext()
+    if isinstance(entity, (Node, LoadComposableNodes)):
+        if entity.condition is None or entity.condition.evaluate(context):
+            yield entity
+        return
+    for sub_entity in entity.visit(context) or []:
+        yield from _visit(sub_entity, context)
+
+
+def _get_loaded(
+    entity: LaunchDescriptionEntity,
+) -> list[tuple[object, list[ComposableNode]]]:
+    """Return the target and the nodes of each load action, and expect no other node."""
+    loads = list(_visit(entity))
+    assert all(isinstance(load, LoadComposableNodes) for load in loads)
+    return [
+        (
+            getattr(load, launch_utils._LOAD_TARGET),
+            getattr(load, LOAD_DESCRIPTIONS),
+        )
+        for load in loads
+    ]
+
+
+@pytest.fixture
+def warning(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    warning = MagicMock()
+    monkeypatch.setattr(launch_utils, "_logger", MagicMock(warning=warning))
+    return warning
+
+
+def test_private_attributes_exist() -> None:
+    node = _create_node()
+    container = _create_container(node)
+    load = LoadComposableNodes(
+        composable_node_descriptions=[node], target_container=container
+    )
+    handler = OnProcessStart(target_action=container, on_start=[])
+
+    assert getattr(container, launch_utils._CONTAINER_DESCRIPTIONS) == [node]
+    assert getattr(load, launch_utils._LOAD_TARGET) is container
+    assert getattr(handler, launch_utils._EVENT_HANDLER_TARGET) is container
+
+
+@pytest.mark.parametrize("nesting", ["none", "group", "function", "for_each"])
+def test_replaces_containers(nesting: str) -> None:
+    node = _create_node()
+    container = _create_container(node)
+    entity = {
+        "none": container,
+        "group": GroupAction([GroupAction([container])]),
+        "function": OpaqueFunction(function=lambda _: [container]),
+        "for_each": ForEach("{i: 1}", function=lambda i: [container]),
+    }[nesting]
+
+    redirect = RedirectComposition(LaunchDescription([entity]), TARGET)
+
+    assert _get_loaded(redirect) == [(TARGET, [node])]
+
+
+def test_keeps_other_entities() -> None:
+    node = Node(package="package", executable="executable")
+    redirect = RedirectComposition(LaunchDescription([node]), TARGET)
+
+    assert list(_visit(redirect)) == [node]
+
+
+def test_keeps_condition_of_container() -> None:
+    container = _create_container(_create_node(), condition=IfCondition("false"))
+    redirect = RedirectComposition(LaunchDescription([container]), TARGET)
+
+    assert _get_loaded(redirect) == []
+
+
+@pytest.mark.parametrize("condition", ["true", "false"])
+def test_nested_redirect_uses_outermost_target(condition: str) -> None:
+    node = _create_node()
+    middle = _create_container()
+    inner = RedirectComposition(
+        LaunchDescription([_create_container(node)]),
+        middle,
+        condition=IfCondition(condition),
+    )
+    redirect = RedirectComposition(LaunchDescription([middle, inner]), TARGET)
+
+    expected = [(TARGET, [node])] if condition == "true" else []
+    assert _get_loaded(redirect) == [(TARGET, []), *expected]
+
+
+def test_retargets_load_into_replaced_container() -> None:
+    node = _create_node()
+    container = _create_container()
+    load = LoadComposableNodes(
+        composable_node_descriptions=[node], target_container=container
+    )
+    redirect = RedirectComposition(
+        LaunchDescription([GroupAction([container]), load]), TARGET
+    )
+
+    assert _get_loaded(redirect) == [(TARGET, []), (TARGET, [node])]
+
+
+def test_keeps_target_of_load_into_other_container() -> None:
+    node = _create_node()
+    load = LoadComposableNodes(
+        composable_node_descriptions=[node], target_container="/other"
+    )
+    redirect = RedirectComposition(LaunchDescription([load]), TARGET)
+
+    assert _get_loaded(redirect) == [("/other", [node])]
+
+
+def test_warns_about_deferred_container(warning: MagicMock) -> None:
+    timer = TimerAction(period=1.0, actions=[GroupAction([_create_container()])])
+    redirect = RedirectComposition(LaunchDescription([timer]), TARGET)
+
+    redirect._redirect(timer)
+
+    warning.assert_called_once()
+    assert "TimerAction" in warning.call_args.args[0]
+
+
+@pytest.mark.parametrize("handler_first", [True, False])
+def test_warns_about_event_handler_of_replaced_container(
+    warning: MagicMock, handler_first: bool
+) -> None:
+    container = _create_container()
+    handler = RegisterEventHandler(
+        OnProcessStart(target_action=container, on_start=[LogInfo(msg="Started.")])
+    )
+    entities = [handler, container] if handler_first else [container, handler]
+
+    list(_visit(RedirectComposition(LaunchDescription(entities), TARGET)))
+
+    warning.assert_called_once()
+
+
+def test_does_not_warn_without_reason(warning: MagicMock) -> None:
+    node = Node(package="package", executable="executable")
+    handler = RegisterEventHandler(
+        OnProcessStart(target_action=node, on_start=[LogInfo(msg="Started.")])
+    )
+    entities = [handler, node, _create_container(_create_node())]
+
+    list(_visit(RedirectComposition(LaunchDescription(entities), TARGET)))
+
+    warning.assert_not_called()
+
+
+def test_include_into_container(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    launch_file = tmp_path / "launch" / "child.launch.py"
+    launch_file.parent.mkdir()
+    launch_file.write_text(CHILD_LAUNCH_FILE)
+    monkeypatch.setattr(launch_utils, "FindPackageShare", lambda _: str(tmp_path))
+    context = LaunchContext()
+
+    redirect = include_into_container(
+        "package", launch_file.name, TARGET, launch_arguments=[("argument", "value")]
+    )
+
+    arguments = LaunchDescription([redirect]).get_launch_arguments()
+    assert [argument.name for argument in arguments] == ["argument"]
+    loads = list(_visit(redirect, context))
+    assert [type(load) for load in loads] == [LoadComposableNodes]
+    assert not context.launch_configurations

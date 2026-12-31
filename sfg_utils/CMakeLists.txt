@@ -69,6 +69,7 @@ install(DIRECTORY
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   find_package(ament_cmake_gtest REQUIRED)
+  find_package(ament_cmake_pytest REQUIRED)
 
   # The following line skips the linter which checks for copyrights.
   # Comment the line when a copyright and license is added to all source files.
@@ -81,6 +82,8 @@ if(BUILD_TESTING)
     $<INSTALL_INTERFACE:include>
   )
   target_link_libraries("${tests_target_name}" "${target_name_cpp}")
+
+  ament_add_pytest_test("${PROJECT_NAME}_launch_utils_tests" "test/test_launch_utils.py")
 
   # The following line skips cpplint (only works in a git repo).
   # Comment the line when this package is in a git repo and when
