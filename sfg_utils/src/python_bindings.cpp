@@ -69,7 +69,7 @@ PYBIND11_MODULE(sfg_utils_py, module)
     bind_enum<sfg_utils::fqn::Scope>(fqn_submodule);
     bind_enum<sfg_utils::fqn::Component>(fqn_submodule);
     bind_enum<sfg_utils::fqn::Stream>(fqn_submodule);
-    bind_enum<sfg_utils::fqn::Resource>(fqn_submodule, "enum.IntFlag");
+    bind_enum<sfg_utils::fqn::Resource>(fqn_submodule);
 
     py::class_<sfg_utils::fqn::RosFqnBuilder>(fqn_submodule, "RosFqnBuilder")
         .def(py::init<>())
