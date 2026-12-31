@@ -6,6 +6,7 @@
 #include "sfg_utils/fqn/scope.hpp"
 #include "sfg_utils/fqn/stream.hpp"
 
+#include <magic_enum/magic_enum_containers.hpp>
 #include <optional>
 #include <string>
 
@@ -43,7 +44,7 @@ namespace sfg_utils::fqn
             bool m_is_required;
             RosFqnSegment m_segment;
             RosFqnSegment m_required_segments;
-            Resource m_allowed_resources;
+            magic_enum::containers::bitset<Resource> m_allowed_resources;
         };
 
         static size_t s_get_index(RosFqnSegment segment);
@@ -63,6 +64,6 @@ namespace sfg_utils::fqn
 
         // The resource that was set. We need to keep track of this because
         // we only allow certain resources, depending on the preceding segment.
-        Resource m_resource;
+        std::optional<Resource> m_resource;
     };
 }

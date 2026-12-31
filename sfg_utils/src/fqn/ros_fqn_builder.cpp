@@ -1,5 +1,6 @@
 #include "sfg_utils/fqn/ros_fqn_builder.hpp"
 
+#include <initializer_list>
 #if __has_include(<magic_enum/magic_enum_bitwise.hpp>)
 #include <magic_enum/magic_enum_bitwise.hpp>
 #endif
@@ -17,6 +18,21 @@ using namespace magic_enum::bitwise_operators;
 
 namespace sfg_utils::fqn
 {
+    namespace
+    {
+        constexpr auto all_resources_except(std::initializer_list<Resource> excluded_resources)
+        {
+            magic_enum::containers::bitset<Resource> resources;
+            resources.set();
+
+            for (auto resource : excluded_resources)
+            {
+                resources.reset(resource);
+            }
+            return resources;
+        }
+    }
+
     size_t RosFqnBuilder::s_get_index(RosFqnSegment segment)
     {
         if (__builtin_popcount(std::underlying_type_t<RosFqnSegment>(segment)) != 1)
@@ -33,32 +49,32 @@ namespace sfg_utils::fqn
             true,
             RosFqnSegment::Scope,
             RosFqnSegment::None,
-            Resource::AgentHeartbeat | Resource::Custom},
+            {Resource::AgentHeartbeat, Resource::Custom}},
         RosFqnSegmentRule{
             false,
             RosFqnSegment::Agent,
             RosFqnSegment::Scope,
-            Resource::RobotDescription | Resource::Custom},
+            {Resource::RobotDescription, Resource::Custom}},
         RosFqnSegmentRule{
             false,
             RosFqnSegment::Component,
             RosFqnSegment::Agent,
-            Resource::All & ~(Resource::RobotDescription | Resource::AgentHeartbeat)},
+            all_resources_except({Resource::AgentHeartbeat, Resource::RobotDescription})},
         RosFqnSegmentRule{
             false,
             RosFqnSegment::Stream,
             RosFqnSegment::Component,
-            Resource::All & ~(Resource::RobotDescription | Resource::AgentHeartbeat)},
+            all_resources_except({Resource::AgentHeartbeat, Resource::RobotDescription})},
         RosFqnSegmentRule{
             true,
             RosFqnSegment::Resource,
             RosFqnSegment::Scope,
-            Resource::None}};
+            {}}};
 
     RosFqnBuilder::RosFqnBuilder()
         : m_set_segments(RosFqnSegment::None),
           m_segment_values({}),
-          m_resource(Resource::None)
+          m_resource(std::nullopt)
     {
     }
 
@@ -90,9 +106,8 @@ namespace sfg_utils::fqn
 
     RosFqnBuilder RosFqnBuilder::resource(Resource resource, const std::string &name) const
     {
-        // Because Resource is a flag enum, we need to ensure that only one bit is set.
-        // __builtin_popcount is used to count the number of bits set in the underlying type.
-        if (__builtin_popcount(std::underlying_type_t<Resource>(resource)) != 1)
+        // Reject values that do not name a resource, e.g. ones created by casting an integer.
+        if (!magic_enum::enum_contains(resource))
         {
             throw std::invalid_argument("Invalid resource type.");
         }
@@ -122,7 +137,7 @@ namespace sfg_utils::fqn
 
         if ((segments & RosFqnSegment::Resource) == RosFqnSegment::Resource)
         {
-            copy.m_resource = Resource::None;
+            copy.m_resource.reset();
         }
         return copy;
     }
@@ -177,12 +192,12 @@ namespace sfg_utils::fqn
                 }
 
                 // We can only perform Resource type checks if the beginning of the build range is not of RosFqnSegment type 'Resource'.
-                if (begin != RosFqnSegment::Resource && segment_rule.m_segment == RosFqnSegment::Resource && (allowed_resources & m_resource) != m_resource)
+                if (begin != RosFqnSegment::Resource && segment_rule.m_segment == RosFqnSegment::Resource && !allowed_resources.test(*m_resource))
                 {
                     throw std::runtime_error(
-                        "ROS FQN build failed: Resource '" + std::string(magic_enum::enum_flags_name(m_resource)) +
+                        "ROS FQN build failed: Resource '" + std::string(magic_enum::enum_name(*m_resource)) +
                         "' is not allowed for the segment '" + std::string(magic_enum::enum_flags_name(last_segment)) + "'. " +
-                        "Allowed resources are '" + std::string(magic_enum::enum_flags_name(allowed_resources)) + "'.");
+                        "Allowed resources are '" + allowed_resources.to_string() + "'.");
                 }
 
                 stream << *segment_value << s_segment_delimiter;
