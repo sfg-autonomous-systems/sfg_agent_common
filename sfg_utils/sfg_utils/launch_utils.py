@@ -39,33 +39,6 @@ class RedirectComposition(Action):
     replaced. A warning is logged for them, unless a function creates them.
     """
 
-    def __init__(
-        self,
-        entity: LaunchDescriptionEntity,
-        target_container: SomeSubstitutionsType | ComposableNodeContainer,
-        *,
-        condition: launch.Condition | None = None,
-    ) -> None:
-        """Create a RedirectComposition action.
-
-        Args:
-            entity: The entity to visit, e.g. an `IncludeLaunchDescription`.
-            target_container: The container to load the composable nodes into, or its
-                fully qualified name. A container has to be launched before this action.
-            condition: The condition under which the entity is visited.
-        """
-        super().__init__(condition=condition)
-        self._entity = entity
-        self._shared_state = self._SharedState(target_container)
-
-    @override
-    def get_sub_entities(self) -> list[LaunchDescriptionEntity]:
-        return [self._entity]
-
-    @override
-    def execute(self, context: LaunchContext) -> list[LaunchDescriptionEntity]:
-        return [self._redirect(entity) for entity in self._entity.visit(context) or []]
-
     @dataclass
     class _SharedState:
         """State that is shared with the nested actions, which use the same target."""
@@ -92,6 +65,33 @@ class RedirectComposition(Action):
     )
     _LOAD_TARGET: str = "_LoadComposableNodes__target_container"
     _EVENT_HANDLER_TARGET: str = "_OnActionEventBase__action_matcher"
+
+    def __init__(
+        self,
+        entity: LaunchDescriptionEntity,
+        target_container: SomeSubstitutionsType | ComposableNodeContainer,
+        *,
+        condition: launch.Condition | None = None,
+    ) -> None:
+        """Create a RedirectComposition action.
+
+        Args:
+            entity: The entity to visit, e.g. an `IncludeLaunchDescription`.
+            target_container: The container to load the composable nodes into, or its
+                fully qualified name. A container has to be launched before this action.
+            condition: The condition under which the entity is visited.
+        """
+        super().__init__(condition=condition)
+        self._entity = entity
+        self._shared_state = self._SharedState(target_container)
+
+    @override
+    def get_sub_entities(self) -> list[LaunchDescriptionEntity]:
+        return [self._entity]
+
+    @override
+    def execute(self, context: LaunchContext) -> list[LaunchDescriptionEntity]:
+        return [self._redirect(entity) for entity in self._entity.visit(context) or []]
 
     @staticmethod
     def _contains(entities: Iterable[object], entity: object) -> bool:
