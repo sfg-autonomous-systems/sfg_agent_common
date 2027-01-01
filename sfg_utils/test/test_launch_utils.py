@@ -110,7 +110,7 @@ def test_private_attributes_exist() -> None:
 
 
 @pytest.mark.parametrize("nesting", ["none", "group", "function", "for_each"])
-def test_replaces_containers(nesting: str) -> None:
+def test_containers_are_replaced(nesting: str) -> None:
     node = _create_node()
     container = _create_container(node)
     entity = {
@@ -125,14 +125,14 @@ def test_replaces_containers(nesting: str) -> None:
     assert _get_loaded(redirect) == [(TARGET, [node])]
 
 
-def test_keeps_other_entities() -> None:
+def test_other_entities_are_kept() -> None:
     node = Node(package="package", executable="executable")
     redirect = RedirectComposition(LaunchDescription([node]), TARGET)
 
     assert list(_visit(redirect)) == [node]
 
 
-def test_keeps_condition_of_container() -> None:
+def test_condition_of_container_is_kept() -> None:
     container = _create_container(_create_node(), condition=IfCondition("false"))
     redirect = RedirectComposition(LaunchDescription([container]), TARGET)
 
@@ -154,7 +154,7 @@ def test_nested_redirect_uses_outermost_target(condition: str) -> None:
     assert _get_loaded(redirect) == [(TARGET, []), *expected]
 
 
-def test_retargets_load_into_replaced_container() -> None:
+def test_load_into_replaced_container_is_retargeted() -> None:
     node = _create_node()
     container = _create_container()
     load = LoadComposableNodes(
@@ -167,7 +167,7 @@ def test_retargets_load_into_replaced_container() -> None:
     assert _get_loaded(redirect) == [(TARGET, []), (TARGET, [node])]
 
 
-def test_keeps_target_of_load_into_other_container() -> None:
+def test_load_into_other_container_keeps_its_target() -> None:
     node = _create_node()
     load = LoadComposableNodes(
         composable_node_descriptions=[node], target_container="/other"
@@ -177,7 +177,7 @@ def test_keeps_target_of_load_into_other_container() -> None:
     assert _get_loaded(redirect) == [("/other", [node])]
 
 
-def test_warns_about_deferred_container(warning: MagicMock) -> None:
+def test_deferred_container_logs_warning(warning: MagicMock) -> None:
     timer = TimerAction(period=1.0, actions=[GroupAction([_create_container()])])
     redirect = RedirectComposition(LaunchDescription([timer]), TARGET)
 
@@ -188,7 +188,7 @@ def test_warns_about_deferred_container(warning: MagicMock) -> None:
 
 
 @pytest.mark.parametrize("handler_first", [True, False])
-def test_warns_about_event_handler_of_replaced_container(
+def test_event_handler_of_replaced_container_logs_warning(
     warning: MagicMock, handler_first: bool
 ) -> None:
     container = _create_container()
@@ -202,7 +202,7 @@ def test_warns_about_event_handler_of_replaced_container(
     warning.assert_called_once()
 
 
-def test_does_not_warn_without_reason(warning: MagicMock) -> None:
+def test_event_handler_of_other_node_logs_no_warning(warning: MagicMock) -> None:
     node = Node(package="package", executable="executable")
     handler = RegisterEventHandler(
         OnProcessStart(target_action=node, on_start=[LogInfo(msg="Started.")])
@@ -214,7 +214,7 @@ def test_does_not_warn_without_reason(warning: MagicMock) -> None:
     warning.assert_not_called()
 
 
-def test_include_into_container(
+def test_include_redirects_launch_file_in_its_own_scope(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     launch_file = tmp_path / "launch" / "child.launch.py"
