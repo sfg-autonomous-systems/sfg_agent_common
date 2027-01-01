@@ -75,15 +75,10 @@ if(BUILD_TESTING)
   # Comment the line when a copyright and license is added to all source files.
   set(ament_cmake_copyright_FOUND TRUE)
 
-  set(tests_target_name "${PROJECT_NAME}_tests")
-  ament_add_gtest("${tests_target_name}" "test/test_ros_fqn_builder.cpp")
-  target_include_directories("${tests_target_name}" PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:include>
-  )
-  target_link_libraries("${tests_target_name}" "${target_name_cpp}")
+  ament_add_gtest(test_ros_fqn_builder "test/test_ros_fqn_builder.cpp")
+  target_link_libraries(test_ros_fqn_builder "${target_name_cpp}")
 
-  ament_add_pytest_test("${PROJECT_NAME}_launch_utils_tests" "test/test_launch_utils.py")
+  ament_add_pytest_test(test_launch_utils "test/test_launch_utils.py")
 
   # The following line skips cpplint (only works in a git repo).
   # Comment the line when this package is in a git repo and when
