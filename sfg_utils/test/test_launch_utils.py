@@ -82,7 +82,7 @@ def _get_loaded(
     assert all(isinstance(load, LoadComposableNodes) for load in loads)
     return [
         (
-            getattr(load, launch_utils._LOAD_TARGET),
+            getattr(load, RedirectComposition._LOAD_TARGET),
             getattr(load, LOAD_DESCRIPTIONS),
         )
         for load in loads
@@ -104,9 +104,9 @@ def test_private_attributes_exist() -> None:
     )
     handler = OnProcessStart(target_action=container, on_start=[])
 
-    assert getattr(container, launch_utils._CONTAINER_DESCRIPTIONS) == [node]
-    assert getattr(load, launch_utils._LOAD_TARGET) is container
-    assert getattr(handler, launch_utils._EVENT_HANDLER_TARGET) is container
+    assert getattr(container, RedirectComposition._CONTAINER_DESCRIPTIONS) == [node]
+    assert getattr(load, RedirectComposition._LOAD_TARGET) is container
+    assert getattr(handler, RedirectComposition._EVENT_HANDLER_TARGET) is container
 
 
 @pytest.mark.parametrize("nesting", ["none", "group", "function", "for_each"])

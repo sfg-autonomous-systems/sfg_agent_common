@@ -23,33 +23,7 @@ from launch_ros.actions import ComposableNodeContainer, LoadComposableNodes
 from launch_ros.substitutions import FindPackageShare
 from typing_extensions import override
 
-# The entities whose sub-entities are visited right away. All other entities are
-# returned unchanged, as the launch system tracks e.g. processes by their action.
-_BRANCH_TYPES = (
-    LaunchDescription,
-    ForEach,
-    GroupAction,
-    IncludeLaunchDescription,
-    OpaqueFunction,
-)
-
-# 'launch' and 'launch_ros' have no public accessors for these attributes. The first two
-# are read without a default, so that a renamed attribute raises instead of dropping
-# nodes.
-_CONTAINER_DESCRIPTIONS = "_ComposableNodeContainer__composable_node_descriptions"
-_LOAD_TARGET = "_LoadComposableNodes__target_container"
-_EVENT_HANDLER_TARGET = "_OnActionEventBase__action_matcher"
-
 _logger = launch.logging.get_logger(__name__)
-
-
-@dataclass
-class _Redirection:
-    """State that is shared by all actions which redirect into the same container."""
-
-    target_container: SomeSubstitutionsType | ComposableNodeContainer
-    replaced_containers: list[ComposableNodeContainer] = field(default_factory=list)
-    event_handler_targets: list[object] = field(default_factory=list)
 
 
 class RedirectComposition(Action):
@@ -82,7 +56,7 @@ class RedirectComposition(Action):
         """
         super().__init__(condition=condition)
         self._entity = entity
-        self._redirection = _Redirection(target_container)
+        self._shared_state = self._SharedState(target_container)
 
     @override
     def get_sub_entities(self) -> list[LaunchDescriptionEntity]:
@@ -92,6 +66,60 @@ class RedirectComposition(Action):
     def execute(self, context: LaunchContext) -> list[LaunchDescriptionEntity]:
         return [self._redirect(entity) for entity in self._entity.visit(context) or []]
 
+    @dataclass
+    class _SharedState:
+        """State that is shared with the nested actions, which use the same target."""
+
+        target_container: SomeSubstitutionsType | ComposableNodeContainer
+        replaced_containers: list[ComposableNodeContainer] = field(default_factory=list)
+        event_handler_targets: list[object] = field(default_factory=list)
+
+    # The entities whose sub-entities are visited right away. All other entities are
+    # returned unchanged, as the launch system tracks e.g. processes by their action.
+    _BRANCH_TYPES: tuple[type[LaunchDescriptionEntity], ...] = (
+        LaunchDescription,
+        ForEach,
+        GroupAction,
+        IncludeLaunchDescription,
+        OpaqueFunction,
+    )
+
+    # 'launch' and 'launch_ros' have no public accessors for these attributes. The first
+    # two are read without a default, so that a renamed attribute raises instead of
+    # dropping nodes.
+    _CONTAINER_DESCRIPTIONS: str = (
+        "_ComposableNodeContainer__composable_node_descriptions"
+    )
+    _LOAD_TARGET: str = "_LoadComposableNodes__target_container"
+    _EVENT_HANDLER_TARGET: str = "_OnActionEventBase__action_matcher"
+
+    @staticmethod
+    def _contains(entities: Iterable[object], entity: object) -> bool:
+        return any(candidate is entity for candidate in entities)
+
+    @staticmethod
+    def _iterate_sub_entities(
+        entity: LaunchDescriptionEntity,
+    ) -> Iterator[LaunchDescriptionEntity]:
+        sub_entities = [
+            *entity.describe_sub_entities(),
+            *(
+                sub_entity
+                for _, conditional_sub_entities in entity.describe_conditional_sub_entities()
+                for sub_entity in conditional_sub_entities
+            ),
+        ]
+        for sub_entity in sub_entities:
+            yield sub_entity
+            yield from RedirectComposition._iterate_sub_entities(sub_entity)
+
+    @staticmethod
+    def _warn_about_event_handler() -> None:
+        _logger.warning(
+            "An event handler targets a container that is redirected. It is never called, "
+            "because the container is not launched."
+        )
+
     def _redirect(self, entity: LaunchDescriptionEntity) -> LaunchDescriptionEntity:
         if isinstance(entity, ComposableNodeContainer):
             return self._replace_container(entity)
@@ -99,7 +127,7 @@ class RedirectComposition(Action):
         if isinstance(entity, RedirectComposition):
             return self._create_nested(entity._entity, entity.condition)
 
-        if isinstance(entity, _BRANCH_TYPES):
+        if isinstance(entity, self._BRANCH_TYPES):
             return self._create_nested(entity)
 
         if isinstance(entity, LoadComposableNodes):
@@ -115,76 +143,51 @@ class RedirectComposition(Action):
         condition: launch.Condition | None = None,
     ) -> RedirectComposition:
         nested = RedirectComposition(
-            entity, self._redirection.target_container, condition=condition
+            entity, self._shared_state.target_container, condition=condition
         )
-        nested._redirection = self._redirection
+        nested._shared_state = self._shared_state
         return nested
 
     def _replace_container(
         self, container: ComposableNodeContainer
     ) -> LoadComposableNodes:
-        self._redirection.replaced_containers.append(container)
-        if _contains(self._redirection.event_handler_targets, container):
-            _warn_about_event_handler()
+        self._shared_state.replaced_containers.append(container)
+        if self._contains(self._shared_state.event_handler_targets, container):
+            self._warn_about_event_handler()
 
         return LoadComposableNodes(
-            composable_node_descriptions=getattr(container, _CONTAINER_DESCRIPTIONS)
+            composable_node_descriptions=getattr(
+                container, self._CONTAINER_DESCRIPTIONS
+            )
             or [],
-            target_container=self._redirection.target_container,
+            target_container=self._shared_state.target_container,
             condition=container.condition,
         )
 
     def _retarget(
         self, _context: LaunchContext, load: LoadComposableNodes
     ) -> list[LaunchDescriptionEntity]:
-        target = getattr(load, _LOAD_TARGET)
-        if _contains(self._redirection.replaced_containers, target):
-            setattr(load, _LOAD_TARGET, self._redirection.target_container)
+        target = getattr(load, self._LOAD_TARGET)
+        if self._contains(self._shared_state.replaced_containers, target):
+            setattr(load, self._LOAD_TARGET, self._shared_state.target_container)
         return [load]
 
     def _warn_about_deferred_containers(self, entity: LaunchDescriptionEntity) -> None:
         if isinstance(entity, RegisterEventHandler):
             # Not every event handler has this attribute, as not all target an action.
-            target = getattr(entity.event_handler, _EVENT_HANDLER_TARGET, None)
-            self._redirection.event_handler_targets.append(target)
-            if _contains(self._redirection.replaced_containers, target):
-                _warn_about_event_handler()
+            target = getattr(entity.event_handler, self._EVENT_HANDLER_TARGET, None)
+            self._shared_state.event_handler_targets.append(target)
+            if self._contains(self._shared_state.replaced_containers, target):
+                self._warn_about_event_handler()
 
         if any(
             isinstance(sub_entity, ComposableNodeContainer)
-            for sub_entity in _iterate_sub_entities(entity)
+            for sub_entity in self._iterate_sub_entities(entity)
         ):
             _logger.warning(
                 f"A container created by '{type(entity).__name__}' is not redirected, "
                 "because it is created later. It runs as a separate process."
             )
-
-
-def _contains(entities: Iterable[object], entity: object) -> bool:
-    return any(candidate is entity for candidate in entities)
-
-
-def _iterate_sub_entities(
-    entity: LaunchDescriptionEntity,
-) -> Iterator[LaunchDescriptionEntity]:
-    sub_entities = [
-        *entity.describe_sub_entities(),
-        *(
-            sub_entity
-            for _, conditional_sub_entities in entity.describe_conditional_sub_entities()
-            for sub_entity in conditional_sub_entities
-        ),
-    ]
-    for sub_entity in sub_entities:
-        yield sub_entity
-        yield from _iterate_sub_entities(sub_entity)
-
-
-def _warn_about_event_handler() -> None:
-    _logger.warning(
-        "An event handler targets a container that is redirected. It is never called, "
-        "because the container is not launched."
-    )
 
 
 def include_into_container(
