@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-import warnings
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import launch.logging
-from ament_index_python.packages import get_package_share_directory
 from launch import (
     Action,
     LaunchContext,
@@ -15,19 +12,14 @@ from launch import (
     SomeSubstitutionsType,
 )
 from launch.actions import (
-    DeclareLaunchArgument,
     ForEach,
     GroupAction,
     IncludeLaunchDescription,
     OpaqueFunction,
     RegisterEventHandler,
 )
-from launch.launch_description_sources.python_launch_file_utilities import (
-    get_launch_description_from_python_launch_file,
-)
 from launch.substitutions import PathJoinSubstitution
-from launch_ros.actions import ComposableNodeContainer, LoadComposableNodes, Node
-from launch_ros.descriptions import ComposableNode
+from launch_ros.actions import ComposableNodeContainer, LoadComposableNodes
 from launch_ros.substitutions import FindPackageShare
 from typing_extensions import override
 
@@ -219,59 +211,3 @@ def include_into_container(
         launch_arguments=launch_arguments,
     )
     return RedirectComposition(GroupAction([include]), target_container)
-
-
-@dataclass(frozen=True)
-class LaunchDescriptionEntities:
-    nodes: list[Node]
-    composable_nodes: list[ComposableNode]
-    launch_arguments: list[DeclareLaunchArgument]
-    other_entities: list[LaunchDescriptionEntity]
-
-
-def get_launch_description_entities(
-    package_name: str,
-    launch_file: str,
-) -> LaunchDescriptionEntities:
-    """Load a launch file and sort its top-level entities by type.
-
-    Deprecated: Use `include_into_container` instead. This function does not find nested
-    entities, and callers have to handle `other_entities` themselves.
-    """
-    warnings.warn(
-        "'get_launch_description_entities' is deprecated, use 'include_into_container' "
-        "instead.",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-
-    path = Path(get_package_share_directory(package_name)) / "launch" / launch_file
-    launch_description = get_launch_description_from_python_launch_file(path.as_posix())
-
-    nodes: list[Node] = []
-    composable_nodes: list[ComposableNode] = []
-    launch_arguments: list[DeclareLaunchArgument] = []
-    other_entities: list[LaunchDescriptionEntity] = []
-
-    for entity in launch_description.entities:
-        if isinstance(entity, ComposableNodeContainer):
-            descriptions = getattr(
-                # Using name mangling to access the private member __composable_node_descriptions.
-                entity,
-                "_ComposableNodeContainer__composable_node_descriptions",
-                [],
-            )
-            composable_nodes.extend(descriptions)
-        elif isinstance(entity, Node):
-            nodes.append(entity)
-        elif isinstance(entity, DeclareLaunchArgument):
-            launch_arguments.append(entity)
-        else:
-            other_entities.append(entity)
-
-    return LaunchDescriptionEntities(
-        nodes,
-        composable_nodes,
-        launch_arguments,
-        other_entities,
-    )
