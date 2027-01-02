@@ -50,7 +50,9 @@ class RedirectComposition(Action):
 
         target_container: SomeSubstitutionsType | ComposableNodeContainer
         replaced_containers: list[ComposableNodeContainer] = field(default_factory=list)
-        event_handler_targets: list[object] = field(default_factory=list)
+        event_handler_targets: list[ComposableNodeContainer] = field(
+            default_factory=list
+        )
 
     # Visiting these entities returns the entities that launch visits next, so
     # containers among them can be replaced. Others must not be wrapped. Otherwise,
@@ -178,6 +180,9 @@ class RedirectComposition(Action):
             # this action.
             return OpaqueFunction(function=self._retarget, args=[entity])
 
+        if isinstance(entity, RegisterEventHandler):
+            self._check_event_handler(entity)
+
         self._warn_about_deferred_containers(entity)
         return entity
 
@@ -222,14 +227,17 @@ class RedirectComposition(Action):
             )
         return [load_action]
 
-    def _warn_about_deferred_containers(self, entity: LaunchDescriptionEntity) -> None:
-        if isinstance(entity, RegisterEventHandler):
-            # Not every event handler has this attribute, as not all target an action.
-            target = getattr(entity.event_handler, self._TARGET_ACTION_ATTRIBUTE, None)
-            self._shared_state.event_handler_targets.append(target)
-            if self._contains(self._shared_state.replaced_containers, target):
-                self._warn_about_event_handler()
+    def _check_event_handler(self, entity: RegisterEventHandler) -> None:
+        # Not every event handler has this attribute, as not all target an action.
+        target = getattr(entity.event_handler, self._TARGET_ACTION_ATTRIBUTE, None)
+        if not isinstance(target, ComposableNodeContainer):
+            return
 
+        self._shared_state.event_handler_targets.append(target)
+        if self._contains(self._shared_state.replaced_containers, target):
+            self._warn_about_event_handler()
+
+    def _warn_about_deferred_containers(self, entity: LaunchDescriptionEntity) -> None:
         if any(
             isinstance(sub_entity, ComposableNodeContainer)
             for sub_entity in self._iterate_sub_entities(entity)
