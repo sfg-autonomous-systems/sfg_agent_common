@@ -29,7 +29,7 @@ protected:
     RosFqnBuilder stream_builder = component_builder.stream(Stream::Color);
 };
 
-TEST_F(RosFQNBuilderTest, BuildsAllowedResources)
+TEST_F(RosFQNBuilderTest, AllowedResourcesAreBuilt)
 {
     EXPECT_EQ(scope_builder.resource(Resource::AgentHeartbeat).build(), "/global/agent_heartbeat");
     EXPECT_EQ(agent_builder.resource(Resource::RobotDescription).build(), "/global/robot/robot_description");
@@ -39,7 +39,7 @@ TEST_F(RosFQNBuilderTest, BuildsAllowedResources)
     EXPECT_EQ(stream_builder.resource(Resource::ImageRaw, "left").build(), "/global/robot/camera_front/color/image_raw_left");
 }
 
-TEST_F(RosFQNBuilderTest, BuildsCustomResourceAfterEverySegment)
+TEST_F(RosFQNBuilderTest, CustomResourceIsAllowedAfterEverySegment)
 {
     EXPECT_EQ(scope_builder.resource(Resource::Custom, "foo").build(), "/global/foo");
     EXPECT_EQ(agent_builder.resource(Resource::Custom, "foo").build(), "/global/robot/foo");
@@ -47,7 +47,7 @@ TEST_F(RosFQNBuilderTest, BuildsCustomResourceAfterEverySegment)
     EXPECT_EQ(stream_builder.resource(Resource::Custom, "foo").build(), "/global/robot/camera_front/color/foo");
 }
 
-TEST_F(RosFQNBuilderTest, RejectsDisallowedResources)
+TEST_F(RosFQNBuilderTest, DisallowedResourcesAreRejected)
 {
     EXPECT_THROW(static_cast<void>(scope_builder.resource(Resource::RobotDescription).build()), std::runtime_error);
     EXPECT_THROW(static_cast<void>(scope_builder.resource(Resource::CmdVel).build()), std::runtime_error);
@@ -61,7 +61,7 @@ TEST_F(RosFQNBuilderTest, RejectsDisallowedResources)
     }
 }
 
-TEST_F(RosFQNBuilderTest, ListsAllowedResourcesInErrorMessage)
+TEST_F(RosFQNBuilderTest, ErrorMessageListsAllowedResources)
 {
     const auto agent_error = get_build_error(agent_builder.resource(Resource::CmdVel));
     EXPECT_NE(agent_error.find("Resource 'CmdVel' is not allowed for the segment 'Agent'."), std::string::npos) << agent_error;
@@ -73,14 +73,14 @@ TEST_F(RosFQNBuilderTest, ListsAllowedResourcesInErrorMessage)
     EXPECT_EQ(component_error.find("AgentHeartbeat"), std::string::npos) << component_error;
 }
 
-TEST_F(RosFQNBuilderTest, RejectsInvalidResourceArguments)
+TEST_F(RosFQNBuilderTest, InvalidResourceArgumentsAreRejected)
 {
     EXPECT_THROW(scope_builder.resource(Resource::Custom), std::invalid_argument);
     // This value has several bits set and does not name an enumerator.
     EXPECT_THROW(scope_builder.resource(static_cast<Resource>(0xFFF0)), std::invalid_argument);
 }
 
-TEST_F(RosFQNBuilderTest, BuildsPartialNames)
+TEST_F(RosFQNBuilderTest, PartialNamesAreBuilt)
 {
     // The preceding segment is not part of the range, so every resource is allowed.
     EXPECT_EQ(RosFqnBuilder().resource(Resource::CmdVel).build(RosFqnSegment::Resource), "cmd_vel");
@@ -93,7 +93,7 @@ TEST_F(RosFQNBuilderTest, BuildsPartialNames)
         std::runtime_error);
 }
 
-TEST_F(RosFQNBuilderTest, ResetsResource)
+TEST_F(RosFQNBuilderTest, ResetRemovesResource)
 {
     const auto builder = agent_builder.resource(Resource::RobotDescription);
 
