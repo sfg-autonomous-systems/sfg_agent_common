@@ -23,7 +23,7 @@ from sfg_utils.launch_utils import RedirectComposition, include_into_container
 from sfg_utils import launch_utils
 
 TARGET = "/target"
-LOAD_DESCRIPTIONS = "_LoadComposableNodes__composable_node_descriptions"
+LOAD_DESCRIPTIONS_ATTRIBUTE = "_LoadComposableNodes__composable_node_descriptions"
 
 CHILD_LAUNCH_FILE = """
 from launch import LaunchDescription
@@ -78,14 +78,16 @@ def _get_loaded(
     entity: LaunchDescriptionEntity,
 ) -> list[tuple[object, list[ComposableNode]]]:
     """Return the target and the nodes of each load action, and expect no other node."""
-    loads = list(_visit(entity))
-    assert all(isinstance(load, LoadComposableNodes) for load in loads)
+    load_actions = list(_visit(entity))
+    assert all(
+        isinstance(load_action, LoadComposableNodes) for load_action in load_actions
+    )
     return [
         (
-            getattr(load, RedirectComposition._LOAD_TARGET),
-            getattr(load, LOAD_DESCRIPTIONS),
+            getattr(load_action, RedirectComposition._TARGET_CONTAINER_ATTRIBUTE),
+            getattr(load_action, LOAD_DESCRIPTIONS_ATTRIBUTE),
         )
-        for load in loads
+        for load_action in load_actions
     ]
 
 
@@ -99,14 +101,19 @@ def warning(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 def test_private_attributes_exist() -> None:
     node = _create_node()
     container = _create_container(node)
-    load = LoadComposableNodes(
+    load_action = LoadComposableNodes(
         composable_node_descriptions=[node], target_container=container
     )
     handler = OnProcessStart(target_action=container, on_start=[])
 
-    assert getattr(container, RedirectComposition._CONTAINER_DESCRIPTIONS) == [node]
-    assert getattr(load, RedirectComposition._LOAD_TARGET) is container
-    assert getattr(handler, RedirectComposition._EVENT_HANDLER_TARGET) is container
+    assert getattr(container, RedirectComposition._NODE_DESCRIPTIONS_ATTRIBUTE) == [
+        node
+    ]
+    assert (
+        getattr(load_action, RedirectComposition._TARGET_CONTAINER_ATTRIBUTE)
+        is container
+    )
+    assert getattr(handler, RedirectComposition._TARGET_ACTION_ATTRIBUTE) is container
 
 
 @pytest.mark.parametrize("nesting", ["none", "group", "function", "for_each"])
@@ -157,11 +164,11 @@ def test_nested_redirect_uses_outermost_target(condition: str) -> None:
 def test_load_into_replaced_container_is_retargeted() -> None:
     node = _create_node()
     container = _create_container()
-    load = LoadComposableNodes(
+    load_action = LoadComposableNodes(
         composable_node_descriptions=[node], target_container=container
     )
     redirect = RedirectComposition(
-        LaunchDescription([GroupAction([container]), load]), TARGET
+        LaunchDescription([GroupAction([container]), load_action]), TARGET
     )
 
     assert _get_loaded(redirect) == [(TARGET, []), (TARGET, [node])]
@@ -169,10 +176,10 @@ def test_load_into_replaced_container_is_retargeted() -> None:
 
 def test_load_into_other_container_keeps_its_target() -> None:
     node = _create_node()
-    load = LoadComposableNodes(
+    load_action = LoadComposableNodes(
         composable_node_descriptions=[node], target_container="/other"
     )
-    redirect = RedirectComposition(LaunchDescription([load]), TARGET)
+    redirect = RedirectComposition(LaunchDescription([load_action]), TARGET)
 
     assert _get_loaded(redirect) == [("/other", [node])]
 
@@ -229,6 +236,6 @@ def test_include_redirects_launch_file_in_its_own_scope(
 
     arguments = LaunchDescription([redirect]).get_launch_arguments()
     assert [argument.name for argument in arguments] == ["argument"]
-    loads = list(_visit(redirect, context))
-    assert [type(load) for load in loads] == [LoadComposableNodes]
+    load_actions = list(_visit(redirect, context))
+    assert [type(load_action) for load_action in load_actions] == [LoadComposableNodes]
     assert not context.launch_configurations

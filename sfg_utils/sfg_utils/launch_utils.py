@@ -29,14 +29,19 @@ _logger = launch.logging.get_logger(__name__)
 class RedirectComposition(Action):
     """Visit an entity normally, but load its composable nodes into another container.
 
-    Each `ComposableNodeContainer` which the entity creates is replaced by a
-    `LoadComposableNodes` action. The settings of a replaced container, such as its
+    Each ComposableNodeContainer which the entity creates is replaced by a
+    LoadComposableNodes action. The settings of a replaced container, such as its
     executable, parameters and arguments, are ignored in favor of the target container.
-    A `RedirectComposition` inside the entity is redirected as well, so the outermost
+    A RedirectComposition inside the entity is redirected as well, so the outermost
     target container is used.
 
+    LoadComposableNodes actions are only redirected if they refer to a replaced
+    container by object. If they refer to it by name, their nodes are never loaded, as
+    the container is not launched.
+
     Containers that are created later, i.e. by a timer or an event handler, are not
-    replaced. A warning is logged for them, unless a function creates them.
+    replaced. A warning is logged for them, unless a function of an event handler
+    creates them, as they are not known in advance.
     """
 
     @dataclass
@@ -47,9 +52,9 @@ class RedirectComposition(Action):
         replaced_containers: list[ComposableNodeContainer] = field(default_factory=list)
         event_handler_targets: list[object] = field(default_factory=list)
 
-    # The entities whose sub-entities are visited right away. All other entities are
-    # returned unchanged, as the launch system tracks e.g. processes by their action.
-    _BRANCH_TYPES: tuple[type[LaunchDescriptionEntity], ...] = (
+    # These entities return their sub-entities right away, so containers in them can be
+    # replaced. Others must not be wrapped, as launch waits for e.g. their processes.
+    _TRAVERSED_TYPES: tuple[type[LaunchDescriptionEntity], ...] = (
         LaunchDescription,
         ForEach,
         GroupAction,
@@ -57,14 +62,12 @@ class RedirectComposition(Action):
         OpaqueFunction,
     )
 
-    # 'launch' and 'launch_ros' have no public accessors for these attributes. The first
-    # two are read without a default, so that a renamed attribute raises instead of
-    # dropping nodes.
-    _CONTAINER_DESCRIPTIONS: str = (
+    # 'launch' and 'launch_ros' have no public accessors for these attributes.
+    _NODE_DESCRIPTIONS_ATTRIBUTE: str = (
         "_ComposableNodeContainer__composable_node_descriptions"
     )
-    _LOAD_TARGET: str = "_LoadComposableNodes__target_container"
-    _EVENT_HANDLER_TARGET: str = "_OnActionEventBase__action_matcher"
+    _TARGET_CONTAINER_ATTRIBUTE: str = "_LoadComposableNodes__target_container"
+    _TARGET_ACTION_ATTRIBUTE: str = "_OnActionEventBase__action_matcher"
 
     def __init__(
         self,
@@ -76,7 +79,7 @@ class RedirectComposition(Action):
         """Create a RedirectComposition action.
 
         Args:
-            entity: The entity to visit, e.g. an `IncludeLaunchDescription`.
+            entity: The entity to visit, e.g. an IncludeLaunchDescription.
             target_container: The container to load the composable nodes into, or its
                 fully qualified name. A container has to be launched before this action.
             condition: The condition under which the entity is visited.
@@ -127,11 +130,13 @@ class RedirectComposition(Action):
         if isinstance(entity, RedirectComposition):
             return self._create_nested(entity._entity, entity.condition)
 
-        if isinstance(entity, self._BRANCH_TYPES):
+        if isinstance(entity, self._TRAVERSED_TYPES):
             return self._create_nested(entity)
 
         if isinstance(entity, LoadComposableNodes):
-            # The target may be created by a preceding entity that is not visited yet.
+            # The container can be in a preceding group, which launch only visits after
+            # this function returns. Therefore, check the target when it is the turn of
+            # this action.
             return OpaqueFunction(function=self._retarget, args=[entity])
 
         self._warn_about_deferred_containers(entity)
@@ -155,27 +160,33 @@ class RedirectComposition(Action):
         if self._contains(self._shared_state.event_handler_targets, container):
             self._warn_about_event_handler()
 
+        # There is no default, so that a renamed attribute raises instead of dropping
+        # nodes.
+        node_descriptions = getattr(container, self._NODE_DESCRIPTIONS_ATTRIBUTE)
         return LoadComposableNodes(
-            composable_node_descriptions=getattr(
-                container, self._CONTAINER_DESCRIPTIONS
-            )
-            or [],
+            composable_node_descriptions=node_descriptions or [],
             target_container=self._shared_state.target_container,
             condition=container.condition,
         )
 
     def _retarget(
-        self, _context: LaunchContext, load: LoadComposableNodes
+        self, context: LaunchContext, load_action: LoadComposableNodes
     ) -> list[LaunchDescriptionEntity]:
-        target = getattr(load, self._LOAD_TARGET)
+        # There is no default, so that a renamed attribute raises instead of keeping a
+        # target that is not launched.
+        target = getattr(load_action, self._TARGET_CONTAINER_ATTRIBUTE)
         if self._contains(self._shared_state.replaced_containers, target):
-            setattr(load, self._LOAD_TARGET, self._shared_state.target_container)
-        return [load]
+            setattr(
+                load_action,
+                self._TARGET_CONTAINER_ATTRIBUTE,
+                self._shared_state.target_container,
+            )
+        return [load_action]
 
     def _warn_about_deferred_containers(self, entity: LaunchDescriptionEntity) -> None:
         if isinstance(entity, RegisterEventHandler):
             # Not every event handler has this attribute, as not all target an action.
-            target = getattr(entity.event_handler, self._EVENT_HANDLER_TARGET, None)
+            target = getattr(entity.event_handler, self._TARGET_ACTION_ATTRIBUTE, None)
             self._shared_state.event_handler_targets.append(target)
             if self._contains(self._shared_state.replaced_containers, target):
                 self._warn_about_event_handler()
@@ -185,7 +196,7 @@ class RedirectComposition(Action):
             for sub_entity in self._iterate_sub_entities(entity)
         ):
             _logger.warning(
-                f"A container created by '{type(entity).__name__}' is not redirected, "
+                f"A container created by {type(entity).__name__} is not redirected, "
                 "because it is created later. It runs as a separate process."
             )
 
@@ -205,12 +216,14 @@ def include_into_container(
 
     Args:
         package_name: The package that contains the launch file.
-        launch_file: The path of the launch file, relative to the `launch` directory.
-        target_container: See `RedirectComposition`.
+        launch_file: The path of the launch file, relative to the 'launch' directory.
+        target_container: See RedirectComposition.
         launch_arguments: The launch arguments to pass to the launch file.
     """
     include = IncludeLaunchDescription(
         PathJoinSubstitution([FindPackageShare(package_name), "launch", launch_file]),
         launch_arguments=launch_arguments,
     )
+    # An include has no scope of its own, so without the group, its arguments and other
+    # launch configurations would also be set in the parent.
     return RedirectComposition(GroupAction([include]), target_container)
