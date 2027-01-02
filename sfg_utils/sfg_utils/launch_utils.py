@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 import launch.logging
@@ -9,15 +9,19 @@ from launch import (
     LaunchContext,
     LaunchDescription,
     LaunchDescriptionEntity,
+    SomeEntitiesType,
     SomeSubstitutionsType,
 )
 from launch.actions import (
+    ExecuteLocal,
     ForEach,
     GroupAction,
     IncludeLaunchDescription,
     OpaqueFunction,
     RegisterEventHandler,
+    TimerAction,
 )
+from launch.event_handler import BaseEventHandler
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import ComposableNodeContainer, LoadComposableNodes
 from launch_ros.substitutions import FindPackageShare
@@ -39,9 +43,8 @@ class RedirectComposition(Action):
     they refer to it by object. If they use its name, their nodes are never loaded,
     because that container is not launched. Names of other containers work as usual.
 
-    Containers that are created later, i.e. by a timer or an event handler, are not
-    replaced. A warning is logged for them, unless a function of an event handler
-    creates them, as they are not known in advance.
+    Containers that are created later, i.e. by a timer, an event handler or 'on_exit' of
+    a process, are replaced as well.
     """
 
     @dataclass
@@ -72,6 +75,7 @@ class RedirectComposition(Action):
     )
     _TARGET_CONTAINER_ATTRIBUTE: str = "_LoadComposableNodes__target_container"
     _TARGET_ACTION_ATTRIBUTE: str = "_OnActionEventBase__action_matcher"
+    _ON_EXIT_ATTRIBUTE: str = "_ExecuteLocal__on_exit"
 
     def __init__(
         self,
@@ -135,27 +139,11 @@ class RedirectComposition(Action):
             # Visiting e.g. a container would already launch it.
             return [self._redirect(self._entity)]
 
-        return [self._redirect(entity) for entity in self._entity.visit(context) or []]
+        return self._redirect_all(self._entity.visit(context))
 
     @staticmethod
     def _contains(entities: Iterable[object], entity: object) -> bool:
         return any(candidate is entity for candidate in entities)
-
-    @staticmethod
-    def _iterate_sub_entities(
-        entity: LaunchDescriptionEntity,
-    ) -> Iterator[LaunchDescriptionEntity]:
-        sub_entities = [
-            *entity.describe_sub_entities(),
-            *(
-                sub_entity
-                for _, conditional_sub_entities in entity.describe_conditional_sub_entities()
-                for sub_entity in conditional_sub_entities
-            ),
-        ]
-        for sub_entity in sub_entities:
-            yield sub_entity
-            yield from RedirectComposition._iterate_sub_entities(sub_entity)
 
     @staticmethod
     def _warn_about_event_handler() -> None:
@@ -180,11 +168,47 @@ class RedirectComposition(Action):
             # this action.
             return OpaqueFunction(function=self._retarget, args=[entity])
 
-        if isinstance(entity, RegisterEventHandler):
+        # These entities create other entities later, so redirect those at that time.
+        # Keep the entities themselves, as others can refer to them, e.g. to cancel a
+        # timer.
+        if isinstance(entity, TimerAction):
+            self._redirect_handle(entity)
+        elif isinstance(entity, RegisterEventHandler):
             self._check_event_handler(entity)
+            self._redirect_handle(entity.event_handler)
+        elif isinstance(entity, ExecuteLocal):
+            self._redirect_on_exit(entity)
 
-        self._warn_about_deferred_containers(entity)
         return entity
+
+    def _redirect_all(
+        self, entities: SomeEntitiesType | None
+    ) -> list[LaunchDescriptionEntity]:
+        if entities is None:
+            return []
+        if isinstance(entities, LaunchDescriptionEntity):
+            entities = [entities]
+        return [self._redirect(entity) for entity in entities]
+
+    def _redirect_result(
+        self, function: Callable[..., SomeEntitiesType | None]
+    ) -> Callable[..., list[LaunchDescriptionEntity]]:
+        return lambda *args: self._redirect_all(function(*args))
+
+    def _redirect_handle(self, handler: TimerAction | BaseEventHandler) -> None:
+        # Launch calls this method to get the entities to visit.
+        handle = self._redirect_result(handler.handle)
+        handler.handle = handle  # ty: ignore[invalid-assignment]
+
+    def _redirect_on_exit(self, process: ExecuteLocal) -> None:
+        # There is no default, so that a renamed attribute raises instead of launching
+        # containers separately.
+        on_exit = getattr(process, self._ON_EXIT_ATTRIBUTE)
+        if on_exit is None:
+            return
+
+        function = on_exit if callable(on_exit) else lambda *_: on_exit
+        setattr(process, self._ON_EXIT_ATTRIBUTE, self._redirect_result(function))
 
     def _create_nested(
         self,
@@ -236,13 +260,3 @@ class RedirectComposition(Action):
         self._shared_state.event_handler_targets.append(target)
         if self._contains(self._shared_state.replaced_containers, target):
             self._warn_about_event_handler()
-
-    def _warn_about_deferred_containers(self, entity: LaunchDescriptionEntity) -> None:
-        if any(
-            isinstance(sub_entity, ComposableNodeContainer)
-            for sub_entity in self._iterate_sub_entities(entity)
-        ):
-            _logger.warning(
-                f"A container created by {type(entity).__name__} is not redirected, "
-                "because it is created later. It runs as a separate process."
-            )

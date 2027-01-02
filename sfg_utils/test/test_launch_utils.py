@@ -5,8 +5,14 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from launch import LaunchContext, LaunchDescription, LaunchDescriptionEntity
+from launch import (
+    LaunchContext,
+    LaunchDescription,
+    LaunchDescriptionEntity,
+    LaunchService,
+)
 from launch.actions import (
+    ExecuteProcess,
     ForEach,
     GroupAction,
     LogInfo,
@@ -105,6 +111,7 @@ def test_private_attributes_exist() -> None:
         composable_node_descriptions=[node], target_container=container
     )
     handler = OnProcessStart(target_action=container, on_start=[])
+    process = ExecuteProcess(cmd=["true"], on_exit=[container])
 
     assert getattr(container, RedirectComposition._NODE_DESCRIPTIONS_ATTRIBUTE) == [
         node
@@ -114,6 +121,7 @@ def test_private_attributes_exist() -> None:
         is container
     )
     assert getattr(handler, RedirectComposition._TARGET_ACTION_ATTRIBUTE) is container
+    assert getattr(process, RedirectComposition._ON_EXIT_ATTRIBUTE) == [container]
 
 
 @pytest.mark.parametrize("nesting", ["none", "group", "function", "for_each"])
@@ -196,14 +204,69 @@ def test_load_into_other_container_keeps_its_target() -> None:
     assert _get_loaded(redirect) == [("/other", [node])]
 
 
-def test_deferred_container_logs_warning(warning: MagicMock) -> None:
-    timer = TimerAction(period=1.0, actions=[GroupAction([_create_container()])])
-    redirect = RedirectComposition(LaunchDescription([timer]), TARGET)
+def test_container_of_timer_is_replaced() -> None:
+    node = _create_node()
+    timer = TimerAction(period=1.0, actions=[GroupAction([_create_container(node)])])
 
-    redirect._redirect(timer)
+    entities = RedirectComposition(timer, TARGET).execute(LaunchContext())
 
-    warning.assert_called_once()
-    assert "TimerAction" in warning.call_args.args[0]
+    assert entities == [timer]
+    handled = OpaqueFunction(function=timer.handle)
+    assert _get_loaded(handled) == [(TARGET, [node])]
+
+
+@pytest.mark.parametrize("is_function", [False, True])
+def test_container_of_event_handler_is_replaced(is_function: bool) -> None:
+    node = _create_node()
+    container = _create_container(node)
+    handler = OnProcessStart(
+        on_start=(lambda event, context: container) if is_function else [container]
+    )
+    registration = RegisterEventHandler(handler)
+
+    entities = RedirectComposition(registration, TARGET).execute(LaunchContext())
+
+    assert entities == [registration]
+    handled = OpaqueFunction(
+        function=lambda context: handler.handle(MagicMock(), context)
+    )
+    assert _get_loaded(handled) == [(TARGET, [node])]
+
+
+@pytest.mark.parametrize("is_function", [False, True])
+def test_container_of_on_exit_is_replaced(is_function: bool) -> None:
+    node = _create_node()
+    container = _create_container(node)
+    process = ExecuteProcess(
+        cmd=["true"],
+        on_exit=(lambda event, context: container) if is_function else [container],
+    )
+
+    entities = RedirectComposition(process, TARGET).execute(LaunchContext())
+
+    assert entities == [process]
+    on_exit = getattr(process, RedirectComposition._ON_EXIT_ATTRIBUTE)
+    handled = OpaqueFunction(function=lambda context: on_exit(MagicMock(), context))
+    assert _get_loaded(handled) == [(TARGET, [node])]
+
+
+@pytest.mark.parametrize("is_cancelled", [False, True])
+def test_timer_can_be_cancelled(is_cancelled: bool) -> None:
+    fired = []
+    timer = TimerAction(
+        period=0.1, actions=[OpaqueFunction(function=lambda _: fired.append(True))]
+    )
+    service = LaunchService()
+    service.include_launch_description(
+        LaunchDescription([RedirectComposition(LaunchDescription([timer]), TARGET)])
+    )
+    if is_cancelled:
+        service.include_launch_description(
+            LaunchDescription([OpaqueFunction(function=lambda _: timer.cancel())])
+        )
+
+    assert service.run() == 0
+    assert fired == ([] if is_cancelled else [True])
 
 
 @pytest.mark.parametrize("handler_first", [True, False])
