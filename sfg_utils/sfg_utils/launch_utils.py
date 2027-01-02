@@ -53,7 +53,7 @@ class RedirectComposition(Action):
 
         target_container: SomeSubstitutionsType | ComposableNodeContainer
         replaced_containers: list[ComposableNodeContainer] = field(default_factory=list)
-        event_handler_targets: list[ComposableNodeContainer] = field(
+        event_handler_container_targets: list[ComposableNodeContainer] = field(
             default_factory=list
         )
 
@@ -224,7 +224,9 @@ class RedirectComposition(Action):
         self, container: ComposableNodeContainer
     ) -> LoadComposableNodes:
         self._shared_state.replaced_containers.append(container)
-        if self._contains(self._shared_state.event_handler_targets, container):
+        if self._contains(
+            self._shared_state.event_handler_container_targets, container
+        ):
             self._warn_about_event_handler()
 
         # There is no default, so that a renamed attribute raises instead of dropping
@@ -256,6 +258,6 @@ class RedirectComposition(Action):
         if not isinstance(target, ComposableNodeContainer):
             return
 
-        self._shared_state.event_handler_targets.append(target)
+        self._shared_state.event_handler_container_targets.append(target)
         if self._contains(self._shared_state.replaced_containers, target):
             self._warn_about_event_handler()
