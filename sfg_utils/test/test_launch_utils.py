@@ -18,7 +18,7 @@ from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessStart
 from launch_ros.actions import ComposableNodeContainer, LoadComposableNodes, Node
 from launch_ros.descriptions import ComposableNode
-from sfg_utils.launch_utils import RedirectComposition, include_into_container
+from sfg_utils.launch_utils import RedirectComposition
 
 from sfg_utils import launch_utils
 
@@ -221,7 +221,7 @@ def test_event_handler_of_other_node_logs_no_warning(warning: MagicMock) -> None
     warning.assert_not_called()
 
 
-def test_include_redirects_launch_file_in_its_own_scope(
+def test_launch_file_is_redirected_in_its_own_scope(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     launch_file = tmp_path / "launch" / "child.launch.py"
@@ -230,7 +230,7 @@ def test_include_redirects_launch_file_in_its_own_scope(
     monkeypatch.setattr(launch_utils, "FindPackageShare", lambda _: str(tmp_path))
     context = LaunchContext()
 
-    redirect = include_into_container(
+    redirect = RedirectComposition.from_launch_file(
         "package", launch_file.name, TARGET, launch_arguments=[("argument", "value")]
     )
 

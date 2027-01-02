@@ -35,9 +35,9 @@ class RedirectComposition(Action):
     A RedirectComposition inside the entity is redirected as well, so the outermost
     target container is used.
 
-    LoadComposableNodes actions are only redirected if they refer to a replaced
-    container by object. If they refer to it by name, their nodes are never loaded, as
-    the container is not launched.
+    LoadComposableNodes actions that target a replaced container are redirected only if
+    they refer to it by object. If they use its name, their nodes are never loaded,
+    because that container is not launched. Names of other containers work as usual.
 
     Containers that are created later, i.e. by a timer or an event handler, are not
     replaced. A warning is logged for them, unless a function of an event handler
@@ -52,8 +52,10 @@ class RedirectComposition(Action):
         replaced_containers: list[ComposableNodeContainer] = field(default_factory=list)
         event_handler_targets: list[object] = field(default_factory=list)
 
-    # These entities return their sub-entities right away, so containers in them can be
-    # replaced. Others must not be wrapped, as launch waits for e.g. their processes.
+    # Visiting these entities returns the entities that launch visits next, so
+    # containers among them can be replaced. Others must not be wrapped. Otherwise,
+    # launch does not notice that a process or timer is still running, and may exit too
+    # early.
     _TRAVERSED_TYPES: tuple[type[LaunchDescriptionEntity], ...] = (
         LaunchDescription,
         ForEach,
@@ -87,6 +89,39 @@ class RedirectComposition(Action):
         super().__init__(condition=condition)
         self._entity = entity
         self._shared_state = self._SharedState(target_container)
+
+    @classmethod
+    def from_launch_file(
+        cls,
+        package_name: str,
+        launch_file: str,
+        target_container: SomeSubstitutionsType | ComposableNodeContainer,
+        *,
+        launch_arguments: Iterable[tuple[SomeSubstitutionsType, SomeSubstitutionsType]]
+        | None = None,
+    ) -> RedirectComposition:
+        """Create a RedirectComposition action that includes a launch file.
+
+        The launch configurations of the parent are visible to the launch file, but
+        changes made by the launch file do not affect the parent.
+
+        Args:
+            package_name: The package that contains the launch file.
+            launch_file: The path of the launch file, relative to the 'launch'
+                directory.
+            target_container: The container to load the composable nodes into, or its
+                fully qualified name. A container has to be launched before this action.
+            launch_arguments: The launch arguments to pass to the launch file.
+        """
+        include = IncludeLaunchDescription(
+            PathJoinSubstitution(
+                [FindPackageShare(package_name), "launch", launch_file]
+            ),
+            launch_arguments=launch_arguments,
+        )
+        # An include has no scope of its own, so without the group, its arguments and
+        # other launch configurations would also be set in the parent.
+        return cls(GroupAction([include]), target_container)
 
     @override
     def get_sub_entities(self) -> list[LaunchDescriptionEntity]:
@@ -199,31 +234,3 @@ class RedirectComposition(Action):
                 f"A container created by {type(entity).__name__} is not redirected, "
                 "because it is created later. It runs as a separate process."
             )
-
-
-def include_into_container(
-    package_name: str,
-    launch_file: str,
-    target_container: SomeSubstitutionsType | ComposableNodeContainer,
-    *,
-    launch_arguments: Iterable[tuple[SomeSubstitutionsType, SomeSubstitutionsType]]
-    | None = None,
-) -> RedirectComposition:
-    """Include a launch file, but load its composable nodes into another container.
-
-    The launch configurations of the parent are visible to the launch file, but changes
-    made by the launch file do not affect the parent.
-
-    Args:
-        package_name: The package that contains the launch file.
-        launch_file: The path of the launch file, relative to the 'launch' directory.
-        target_container: See RedirectComposition.
-        launch_arguments: The launch arguments to pass to the launch file.
-    """
-    include = IncludeLaunchDescription(
-        PathJoinSubstitution([FindPackageShare(package_name), "launch", launch_file]),
-        launch_arguments=launch_arguments,
-    )
-    # An include has no scope of its own, so without the group, its arguments and other
-    # launch configurations would also be set in the parent.
-    return RedirectComposition(GroupAction([include]), target_container)
