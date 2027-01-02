@@ -49,6 +49,31 @@ def generate_launch_description():
     )
 """
 
+EVENT_HANDLER_LAUNCH_FILE = """
+from launch import LaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    RegisterEventHandler,
+    SetLaunchConfiguration,
+)
+from launch.event_handlers import OnProcessExit
+from launch.substitutions import LaunchConfiguration
+
+
+def generate_launch_description():
+    actions = [SetLaunchConfiguration("result", LaunchConfiguration("argument"))]
+    argument = DeclareLaunchArgument("argument", default_value="value")
+    if {uses_on_exit}:
+        return LaunchDescription(
+            [argument, ExecuteProcess(cmd=["true"], on_exit=actions)]
+        )
+
+    process = ExecuteProcess(cmd=["true"])
+    handler = OnProcessExit(target_action=process, on_exit=actions)
+    return LaunchDescription([argument, RegisterEventHandler(handler), process])
+"""
+
 
 def _create_node() -> ComposableNode:
     return ComposableNode(package="package", plugin="Plugin", name="node")
@@ -296,21 +321,44 @@ def test_event_handler_of_other_node_logs_no_warning(warning: MagicMock) -> None
     warning.assert_not_called()
 
 
-def test_launch_file_is_redirected_in_its_own_scope(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+@pytest.fixture
+def launch_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     launch_file = tmp_path / "launch" / "child.launch.py"
     launch_file.parent.mkdir()
     launch_file.write_text(CHILD_LAUNCH_FILE)
     monkeypatch.setattr(launch_utils, "FindPackageShare", lambda _: str(tmp_path))
-    context = LaunchContext()
+    return launch_file
 
+
+@pytest.mark.parametrize("is_grouped", [False, True])
+def test_launch_file_is_scoped_only_by_group(
+    launch_file: Path, is_grouped: bool
+) -> None:
+    context = LaunchContext()
     redirect = RedirectComposition.from_launch_file(
         "package", launch_file.name, TARGET, launch_arguments=[("argument", "value")]
     )
+    entity = GroupAction([redirect]) if is_grouped else redirect
 
-    arguments = LaunchDescription([redirect]).get_launch_arguments()
+    arguments = LaunchDescription([entity]).get_launch_arguments()
     assert [argument.name for argument in arguments] == ["argument"]
-    load_actions = list(_visit(redirect, context))
+    load_actions = list(_visit(entity, context))
     assert [type(load_action) for load_action in load_actions] == [LoadComposableNodes]
-    assert not context.launch_configurations
+    expected = {} if is_grouped else {"argument": "value", "child_only": "true"}
+    assert context.launch_configurations == expected
+
+
+@pytest.mark.parametrize("uses_on_exit", [False, True])
+def test_event_handler_of_launch_file_can_use_its_arguments(
+    launch_file: Path, uses_on_exit: bool
+) -> None:
+    launch_file.write_text(EVENT_HANDLER_LAUNCH_FILE.format(uses_on_exit=uses_on_exit))
+    service = LaunchService()
+    service.include_launch_description(
+        LaunchDescription(
+            [RedirectComposition.from_launch_file("package", launch_file.name, TARGET)]
+        )
+    )
+
+    assert service.run() == 0
+    assert service.context.launch_configurations["result"] == "value"

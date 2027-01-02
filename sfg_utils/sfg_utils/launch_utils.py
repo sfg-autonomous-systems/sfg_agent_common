@@ -108,8 +108,9 @@ class RedirectComposition(Action):
     ) -> RedirectComposition:
         """Create a RedirectComposition action that includes a launch file.
 
-        The launch configurations of the parent are visible to the launch file, but
-        changes made by the launch file do not affect the parent.
+        Like with an IncludeLaunchDescription, changes that the launch file makes to
+        launch configurations also affect the parent. To prevent this, put the action in
+        a GroupAction.
 
         Args:
             package_name: The package that contains the launch file.
@@ -125,9 +126,7 @@ class RedirectComposition(Action):
             ),
             launch_arguments=launch_arguments,
         )
-        # An include has no scope of its own, so without the group, its arguments and
-        # other launch configurations would also be set in the parent.
-        return cls(GroupAction([include]), target_container)
+        return cls(include, target_container)
 
     @override
     def get_sub_entities(self) -> list[LaunchDescriptionEntity]:
