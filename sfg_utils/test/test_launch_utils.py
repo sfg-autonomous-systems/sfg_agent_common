@@ -132,6 +132,18 @@ def test_containers_are_replaced(nesting: str) -> None:
     assert _get_loaded(redirect) == [(TARGET, [node])]
 
 
+@pytest.mark.parametrize("is_nested", [False, True])
+def test_directly_passed_container_is_replaced(is_nested: bool) -> None:
+    node = _create_node()
+    entity = _create_container(node)
+    if is_nested:
+        entity = RedirectComposition(entity, "/inner")
+
+    redirect = RedirectComposition(entity, TARGET)
+
+    assert _get_loaded(redirect) == [(TARGET, [node])]
+
+
 def test_other_entities_are_kept() -> None:
     node = Node(package="package", executable="executable")
     redirect = RedirectComposition(LaunchDescription([node]), TARGET)

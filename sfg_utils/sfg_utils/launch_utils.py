@@ -129,6 +129,10 @@ class RedirectComposition(Action):
 
     @override
     def execute(self, context: LaunchContext) -> list[LaunchDescriptionEntity]:
+        if not isinstance(self._entity, self._TRAVERSED_TYPES):
+            # Visiting e.g. a container would already launch it.
+            return [self._redirect(self._entity)]
+
         return [self._redirect(entity) for entity in self._entity.visit(context) or []]
 
     @staticmethod
